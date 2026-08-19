@@ -2,7 +2,7 @@
 # Part of l10n_ve_bw_compliance. License AGPL-3.
 {
     "name": "Venezuela — Paraguas de Cumplimiento Fiscal",
-    "version": "19.0.1.0.0",
+    "version": "18.0.1.0.1",
     # AGPL-3 NO es una elección: depende de OCA auditlog, que es AGPL-3, y en
     # Odoo un módulo que depende de un AGPL debe serlo también. Por eso el
     # audit log vive aislado aquí y no dentro de la suite, que sigue LGPL-3.
@@ -12,7 +12,7 @@
     "category": "Accounting/Localizations",
     "countries": ["ve"],
     "summary": "Instala la suite fiscal VE completa más el audit log, y deja "
-               "las reglas de auditoría creadas Y SUSCRITAS",
+    "las reglas de auditoría creadas Y SUSCRITAS",
     "description": """
 Paraguas de cumplimiento (Venezuela)
 ====================================
@@ -25,7 +25,7 @@ Un solo módulo a instalar para dejar el ERP en condiciones de cumplimiento:
 - Documenta el procedimiento MANUAL de inalterabilidad (`docs/CUMPLIMIENTO.md`).
   Los módulos no encienden el hash: es una decisión irreversible del contador.
 
-Requiere que `OCA/server-tools` (rama 19.0) esté en el `addons_path`.
+Requiere que `OCA/server-tools` (rama 18.0) esté en el `addons_path`.
 """,
     "depends": [
         "auditlog",
@@ -37,7 +37,7 @@ Requiere que `OCA/server-tools` (rama 19.0) esté en el `addons_path`.
         "l10n_ve_bw_wh_islr",
         "l10n_ve_bw_municipal",
     ],
-    # Sin data XML: las reglas se crean en el hook, que además las CONFIRMA
+    # Sin data XML: las reglas se crean en el hook, que además las SUSCRIBE
     # (una regla en borrador no audita nada) y resuelve los ir.model por
     # nombre, sin depender de XML-IDs de módulos ajenos.
     "post_init_hook": "post_init_hook",

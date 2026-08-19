@@ -1,10 +1,10 @@
 # Copyright 2026 BWEALTHICS LLC
 # Part of l10n_ve_bw_compliance. License AGPL-3.
-"""Reglas de auditoría sobre los modelos fiscales, creadas Y CONFIRMADAS.
+"""Reglas de auditoría sobre los modelos fiscales, creadas Y SUSCRITAS.
 
 Crear la regla no audita nada: OCA auditlog solo engancha los modelos cuyas
-reglas están en estado 'confirmed' (auditlog_rule.py:241 y :269). Ese paso se
-olvida siempre, así que va aquí y no en la documentación.
+reglas están en estado 'subscribed' (auditlog/models/rule.py:214 y :242). Ese
+paso se olvida siempre, así que va aquí y no en la documentación.
 
 Se resuelven los modelos por NOMBRE y no por XML-ID a propósito: los ir.model
 de los modelos heredados viven en el módulo que los define (account, base...)
@@ -15,6 +15,7 @@ Para re-ejecutarlo desde odoo-bin shell:
     from odoo.addons.l10n_ve_bw_compliance.hooks import ensure_audit_rules
     ensure_audit_rules(env)
 """
+
 import logging
 
 _logger = logging.getLogger(__name__)
@@ -43,29 +44,34 @@ def ensure_audit_rules(env):
         if not model:
             _logger.warning(
                 "l10n_ve_bw_compliance: el modelo %s no existe; sin regla de "
-                "auditoría.", model_name)
+                "auditoría.",
+                model_name,
+            )
             continue
         rule = Rule.search([("model_id", "=", model.id)], limit=1)
         if not rule:
-            rule = Rule.create({
-                "name": "VE Cumplimiento — %s" % model_name,
-                "model_id": model.id,
-                "log_create": True,
-                "log_write": True,
-                "log_unlink": True,
-                # El propio README de OCA declara que el log de LECTURAS no
-                # funciona en todos los modelos y "necesita investigación":
-                # activarlo daría una falsa sensación de cobertura.
-                "log_read": False,
-                # 'full' guarda el valor ANTERIOR de cada campo, que es
-                # justamente lo que un fiscalizador viene a ver.
-                "log_type": "full",
-            })
-        if rule.state != "confirmed":
-            rule.set_to_confirmed()
+            rule = Rule.create(
+                {
+                    "name": "VE Cumplimiento — %s" % model_name,
+                    "model_id": model.id,
+                    "log_create": True,
+                    "log_write": True,
+                    "log_unlink": True,
+                    # El propio README de OCA declara que el log de LECTURAS no
+                    # funciona en todos los modelos y "necesita investigación":
+                    # activarlo daría una falsa sensación de cobertura.
+                    "log_read": False,
+                    # 'full' guarda el valor ANTERIOR de cada campo, que es
+                    # justamente lo que un fiscalizador viene a ver.
+                    "log_type": "full",
+                }
+            )
+        if rule.state != "subscribed":
+            rule.subscribe()
     _logger.info(
         "l10n_ve_bw_compliance: %s reglas de auditoría activas.",
-        Rule.search_count([("state", "=", "confirmed")]))
+        Rule.search_count([("state", "=", "subscribed")]),
+    )
 
 
 def post_init_hook(env):

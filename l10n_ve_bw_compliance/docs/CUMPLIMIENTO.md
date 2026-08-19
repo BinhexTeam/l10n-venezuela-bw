@@ -11,23 +11,39 @@ porque son decisiones del contador, no del software.
 diario. A partir de ahí, ese diario ya no admite "Restablecer a borrador" ni
 borrado, y cualquier alteración posterior queda detectable.
 
-**Dónde**: Contabilidad → Configuración → Diarios → *(abrir el diario de
-ventas)* → pestaña Ajustes Avanzados → **Comprobación de integridad**.
+**Dónde** (Odoo 18): Contabilidad → Configuración → Diarios → *(abrir el diario
+de ventas)* → pestaña **Ajustes Avanzados** → sección *Control-Acceso* →
+**Asegurar asientos publicados con hash** (`restrict_mode_hash_table`; en inglés
+"Secure Posted Entries with Hash"). En 16/17 el campo se llamaba "Comprobación
+de integridad". Al lado va **Auto-Check on Post**, que en 18 verifica la cadena
+en cada publicación.
 
 **Antes de activarlo, hay que saber:**
 
-- Es **irreversible** desde la primera factura publicada. Odoo impide
-  desmarcarlo después.
+- Es **irreversible** desde la primera factura publicada: al desmarcarlo Odoo
+  lanza *"You cannot modify the field Secure Posted Entries with Hash of a
+  journal that already has accounting entries"*
+  (`account/models/account_journal.py:671-678`).
 - El contador **pierde para siempre** el "Restablecer a borrador" y el
-  "Cancelar" de las facturas de **venta**. La única corrección pasa a ser la
+  "Cancelar" de las facturas de **venta**: el asiento con hash responde
+  *"You cannot reset to draft a locked journal entry"*
+  (`account/models/account_move.py:5695`). La única corrección pasa a ser la
   **Nota de Crédito**. Compras, nómina y misceláneos no se ven afectados.
-- **Trampa que no da error**: publicar en lote desde la vista de lista usa un
-  asistente que **excluye** los diarios con hash salvo que se marque la casilla
-  "Forzar hash". No se publica nada y **no aparece ningún mensaje de error**.
-  Recomendación: publicar desde el formulario de la factura.
-- Un **hueco en la secuencia** hace fallar la publicación. Si eso ocurre al
-  cerrar una sesión del POS, **la sesión no cierra**. Por eso: nunca borrar ni
-  renumerar una factura de venta en borrador que ya tenga número asignado.
+- En 18 el hash es **retroactivo por cadena**: al publicar se firman todos los
+  asientos de la secuencia desde el último firmado. Además hay firma **a
+  demanda** —el asistente *Secure Entries* / botón `button_hash`— que permite
+  firmar asientos de diarios **sin** el modo activado; a esos usuarios Odoo les
+  concede el grupo `account_secured`.
+- Un **hueco en la secuencia** hace fallar la firma con *"A gap has been
+  detected in the sequence"* (`account_move.py:4241-4244`), y sin conciliar
+  todo también falla. Si eso ocurre al cerrar una sesión del POS, **la sesión
+  no cierra**. Por eso: nunca borrar ni renumerar una factura de venta en
+  borrador que ya tenga número asignado.
+- La trampa de las series 16/17 —el asistente de publicación en lote excluía en
+  silencio los diarios con hash salvo marcar "Forzar hash"— **ya no existe en
+  18**: `validate.account.move` solo trae `force_post`, que sirve para publicar
+  ahora los asientos con fecha futura
+  (`account/wizard/account_validate_account_move.py:11`).
 
 **El diario de contingencia NO lleva hash, y es a propósito**: replica un
 documento que ya existe en papel en el talonario, así que tiene que poder
