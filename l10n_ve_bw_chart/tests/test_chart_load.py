@@ -20,25 +20,34 @@ EXPECTED_TAX_XMLIDS = [
 
 @tagged("post_install", "-at_install")
 class TestVeBwChartLoad(TransactionCase):
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company = cls.env["res.company"].create({
-            "name": "Compañía de Prueba VE BW",
-            "country_id": cls.env.ref("base.ve").id,
-        })
+        cls.company = cls.env["res.company"].create(
+            {
+                "name": "Compañía de Prueba VE BW",
+                "country_id": cls.env.ref("base.ve").id,
+            }
+        )
         cls.env.user.company_ids |= cls.company
         cls.env["account.chart.template"].try_loading(
-            "ve_bw", cls.company, install_demo=False,
+            "ve_bw",
+            cls.company,
+            install_demo=False,
         )
-        cls.company_accounts = cls.env["account.account"].with_company(cls.company).search(
-            cls.env["account.account"]._check_company_domain(cls.company.id),
+        cls.company_accounts = (
+            cls.env["account.account"]
+            .with_company(cls.company)
+            .search(
+                cls.env["account.account"]._check_company_domain(cls.company.id),
+            )
         )
 
     def _account(self, code):
         account = self.company_accounts.filtered(lambda a: a.code == code)
-        self.assertEqual(len(account), 1, "Debe existir exactamente una cuenta %s" % code)
+        self.assertEqual(
+            len(account), 1, "Debe existir exactamente una cuenta %s" % code
+        )
         return account
 
     def test_template_loaded_with_six_digits(self):
@@ -47,7 +56,8 @@ class TestVeBwChartLoad(TransactionCase):
         self.assertEqual(template_data["code_digits"], "6")
         for account in self.company_accounts:
             self.assertEqual(
-                len(account.code), 6,
+                len(account.code),
+                6,
                 "La cuenta %s (%s) no tiene 6 dígitos" % (account.code, account.name),
             )
 
@@ -55,27 +65,43 @@ class TestVeBwChartLoad(TransactionCase):
         # These default-account m2o fields carry check_company=True, so they
         # only read back under the target company's own context.
         company = self.company.with_company(self.company)
-        self.assertEqual(company.account_default_pos_receivable_account_id.code, "110102")
-        self.assertEqual(company.income_account_id.code, "410101")
-        self.assertEqual(company.expense_account_id.code, "510101")
-        partner = self.env["res.partner"].with_company(self.company).create(
-            {"name": "Contacto de Prueba VE"},
+        self.assertEqual(
+            company.account_default_pos_receivable_account_id.code, "110102"
+        )
+        partner = (
+            self.env["res.partner"]
+            .with_company(self.company)
+            .create(
+                {"name": "Contacto de Prueba VE"},
+            )
         )
         self.assertEqual(partner.property_account_receivable_id.code, "110101")
         self.assertEqual(partner.property_account_payable_id.code, "210101")
+
+    def test_product_category_default_accounts(self):
+        # The income/expense defaults are company-dependent fields of
+        # product.category, materialised as ir.default rows by
+        # ``_get_property_accounts`` (account/models/chart_template.py:746).
+        # Read them on a deterministic category under the target company.
+        categ = self.env.ref("product.product_category_all").with_company(self.company)
+        self.assertEqual(categ.property_account_income_categ_id.code, "410101")
+        self.assertEqual(categ.property_account_expense_categ_id.code, "510101")
 
     def test_taxes_created(self):
         taxes = self.env["account.tax"].search([("company_id", "=", self.company.id)])
         self.assertEqual(len(taxes), 9)
         for xmlid in EXPECTED_TAX_XMLIDS:
-            tax = self.env.ref("account.%s_%s" % (self.company.id, xmlid), raise_if_not_found=False)
+            tax = self.env.ref(
+                "account.%s_%s" % (self.company.id, xmlid), raise_if_not_found=False
+            )
             self.assertTrue(tax, "Impuesto %s no fue creado" % xmlid)
         self.assertEqual(self.company.account_sale_tax_id.amount, 16.0)
         self.assertEqual(self.company.account_purchase_tax_id.amount, 16.0)
 
     def test_no_duplicate_account_codes(self):
         duplicates = [
-            code for code, count in Counter(self.company_accounts.mapped("code")).items()
+            code
+            for code, count in Counter(self.company_accounts.mapped("code")).items()
             if count > 1
         ]
         self.assertFalse(duplicates, "Códigos de cuenta duplicados: %s" % duplicates)
@@ -88,16 +114,18 @@ class TestVeBwChartLoad(TransactionCase):
         self.assertEqual(unaffected.code, "330102")
 
     def test_stock_valuation_account_links(self):
-        # Los campos de stock existen solo con stock_account instalado; el
-        # template los declara igual y el loader los tolera.
-        if "account_stock_variation_id" not in self.env["account.account"]._fields:
+        # Stock valuation lives on product.category, not on account.account nor
+        # res.company: ``property_stock_valuation_account_id`` is materialised by
+        # stock_account (models/account_chart_template.py:11-22) and
+        # ``property_stock_journal`` points at its own Inventory Valuation
+        # journal (idem:36-38). Both only exist with stock_account installed.
+        ProductCategory = self.env["product.category"]
+        if "property_stock_valuation_account_id" not in ProductCategory._fields:
             self.skipTest("stock_account no está instalado")
-        valuation = self._account("120101")
-        self.assertEqual(valuation.account_stock_variation_id.code, "520102")
-        self.assertEqual(valuation.account_stock_expense_id.code, "510101")
-        # account_stock_valuation_id carries check_company=True: read it under
-        # the target company's context.
-        self.assertEqual(
-            self.company.with_company(self.company).account_stock_valuation_id.code,
-            "120101",
+        categ = self.env.ref("product.product_category_all").with_company(self.company)
+        self.assertEqual(categ.property_stock_valuation_account_id.code, "120101")
+        self.assertTrue(
+            categ.property_stock_journal,
+            "La categoría raíz quedó sin diario de valoración de existencias",
         )
+        self.assertEqual(categ.property_stock_journal.company_id, self.company)
