@@ -3,7 +3,7 @@
 {
     "name": "Venezuela — Impuesto Municipal (Patente de Industria y Comercio)",
     "summary": "Cálculo mensual del impuesto municipal sobre ingresos brutos y "
-               "generación del asiento de provisión",
+    "generación del asiento de provisión",
     "description": """
 Impuesto municipal (patente de industria y comercio) para Venezuela:
 
@@ -17,7 +17,7 @@ Impuesto municipal (patente de industria y comercio) para Venezuela:
   genera el asiento borrador Dr Gasto / Cr Impuesto Municipal por Pagar.
   Un mes sin ventas provisiona el mínimo.
 """,
-    "version": "19.0.1.1.0",
+    "version": "18.0.1.1.0",
     "license": "LGPL-3",
     "author": "BWEALTHICS LLC",
     "website": "https://www.bwealthics.com",
