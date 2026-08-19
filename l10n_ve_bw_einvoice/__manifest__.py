@@ -2,14 +2,14 @@
 # Part of l10n_ve_bw_einvoice. License LGPL-3.
 {
     "name": "Venezuela — Conector de Imprenta Digital",
-    "version": "19.0.1.1.0",
+    "version": "18.0.1.1.0",
     "license": "LGPL-3",
     "author": "BWEALTHICS LLC",
     "website": "https://www.bwealthics.com",
     "category": "Accounting/Localizations",
     "countries": ["ve"],
     "summary": "Emisión de facturas por imprenta digital autorizada "
-               "(PA SNAT/2024/000102)",
+    "(PA SNAT/2024/000102)",
     "description": """
 Conector de imprenta digital (Venezuela)
 ========================================
