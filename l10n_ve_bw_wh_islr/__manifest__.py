@@ -3,7 +3,7 @@
 {
     "name": "Venezuela — Retenciones de ISLR (BWEALTHICS)",
     "summary": "Retenciones de ISLR (Decreto 1.808): conceptos, Unidad Tributaria, "
-               "comprobantes de retención y XML mensual SENIAT",
+    "comprobantes de retención y XML mensual SENIAT",
     "description": """
 Retenciones de Impuesto sobre la Renta para Venezuela
 =====================================================
@@ -15,7 +15,7 @@ Retenciones de Impuesto sobre la Renta para Venezuela
   incluyendo la regla de totalidad (pagos con retención 0) y la declaración sin
   operaciones (código 000 del anexo 6.1) cuando el período no tiene comprobantes.
 """,
-    "version": "19.0.1.1.0",
+    "version": "18.0.1.1.0",
     "license": "LGPL-3",
     "author": "BWEALTHICS LLC",
     "website": "https://www.bwealthics.com",
