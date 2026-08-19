@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 BWEALTHICS LLC -->
+<odoo>
+    <record id="rule_paper_batch_company" model="ir.rule">
+        <field name="name">Lote de papelería: multicompañía</field>
+        <field name="model_id" ref="model_l10n_ve_paper_batch"/>
+        <field name="global" eval="True"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 BWEALTHICS LLC -->
+<odoo>
+    <record id="view_l10n_ve_paper_batch_list" model="ir.ui.view">
+        <field name="name">l10n.ve.paper.batch.list</field>
+        <field name="model">l10n.ve.paper.batch</field>
+        <field name="arch" type="xml">
+            <list string="Lotes de papelería">
+                <field name="name"/>
+                <field name="type"/>
+                <field name="control_from"/>
+                <field name="control_to"/>
+                <field name="invoice_from" column_invisible="1"/>
+                <field name="invoice_to" column_invisible="1"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_ve_paper_batch_form" model="ir.ui.view">
+        <field name="name">l10n.ve.paper.batch.form</field>
+        <field name="model">l10n.ve.paper.batch</field>
+        <field name="arch" type="xml">
+            <form string="Lote de papelería">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado"
+                            bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Referencia de la imprenta"/></h1>
+                    </div>
+                    <group>
+                        <group string="Lote">
+                            <field name="type"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Nº de control preimpreso">
+                            <field name="control_from"/>
+                            <field name="control_to"/>
+                        </group>
+                        <group string="Nº de factura preimpreso"
+                               invisible="type != 'talonario'">
+                            <field name="invoice_from"/>
+                            <field name="invoice_to"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        El correlativo lo manda el papel: estos rangos solo
+                        sirven para proponer el siguiente número, avisar del
+                        agotamiento y detectar duplicados. El cajero confirma
+                        o corrige lo propuesto en cada cobro.
+                    </p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_ve_paper_batch" model="ir.actions.act_window">
+        <field name="name">Lotes de papelería fiscal</field>
+        <field name="res_model">l10n.ve.paper.batch</field>
+        <field name="view_mode">list,form</field>
+        <field name="groups_id" eval="[(4, ref('point_of_sale.group_pos_manager'))]"/>
+    </record>
+
+    <menuitem id="menu_l10n_ve_paper_batch"
+              name="Papelería fiscal (VE)"
+              parent="point_of_sale.menu_point_config_product"
+              action="action_l10n_ve_paper_batch"
+              sequence="90"
+              groups="point_of_sale.group_pos_manager"/>
+</odoo>

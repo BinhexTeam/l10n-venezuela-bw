@@ -2,7 +2,7 @@
 # Part of l10n_ve_bw_fiscal_printer. License LGPL-3.
 {
     "name": "Venezuela — Impresora Fiscal POS (The Factory HKA)",
-    "version": "19.0.1.3.1",
+    "version": "18.0.1.3.3",
     "license": "LGPL-3",
     "author": "BWEALTHICS LLC",
     "website": "https://www.bwealthics.com",
@@ -10,7 +10,7 @@
     "countries": ["ve"],
     "summary": "Factura fiscal, NC, Reporte X y Cierre Z en máquinas HKA (ACLAS PP9 Plus) vía bridge local",
     "description": """
-Impresora fiscal Venezuela para el POS de Odoo 19
+Impresora fiscal Venezuela para el POS de Odoo 18
 =================================================
 El navegador de la caja habla por HTTP con un bridge local (Windows) que
 controla la máquina fiscal por el protocolo HKA de The Factory. El servidor
@@ -25,6 +25,9 @@ Odoo nunca toca la impresora.
 """,
     "depends": ["pos_restaurant", "l10n_ve_bw_fiscal_books", "l10n_ve_bw_igtf"],
     "data": [
+        "security/ir.model.access.csv",
+        "security/paper_batch_security.xml",
+        "views/paper_batch_views.xml",
         "views/res_config_settings_views.xml",
         "views/pos_order_views.xml",
         "views/pos_payment_method_views.xml",
