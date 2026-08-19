@@ -16,7 +16,7 @@ Impuesto a las Grandes Transacciones Financieras (IGTF) — Ley IGTF (reforma 20
 - Configuración en Ajustes: alícuota (3%% por defecto) y cuentas de gasto y
   de percepción.
 """,
-    "version": "19.0.1.1.0",
+    "version": "18.0.1.1.1",
     "license": "LGPL-3",
     "author": "BWEALTHICS LLC",
     "website": "https://www.bwealthics.com",
