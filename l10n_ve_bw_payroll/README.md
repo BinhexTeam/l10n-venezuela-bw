@@ -1,7 +1,8 @@
 # Venezuela — Nómina (BWEALTHICS) · `l10n_ve_bw_payroll`
 
-Séptimo módulo de la suite `l10n_ve_bw_*` (Odoo 19 Enterprise). Nómina
-venezolana completa sobre `hr_payroll_account`.
+Séptimo módulo de la suite `l10n_ve_bw_*` (Odoo 18.0 Community). Nómina
+venezolana completa sobre OCA `payroll` + `payroll_account` (no sobre
+`hr_payroll_account`, que es de Enterprise).
 
 **Fuente normativa** (tasas, bases, topes, gacetas, fuentes verificadas):
 `Odoo/Localización VE/Nomina-VE-Requerimientos-2026.md` en la bóveda.
@@ -14,7 +15,7 @@ venezolana completa sobre `hr_payroll_account`.
 | RPE 0,5% / 2% | `VE_RPE_EMP/PAT` | cotizable, tope 10 SM | ver ponytail: base del período, no mes anterior |
 | FAOV 1% / 2% | `VE_FAOV_EMP/PAT` | **integral** (normal + alícuotas), sin tope | días de utilidades en Ajustes |
 | INCES 2% / ½% | `VE_INCES_PAT` / `VE_INCES_UTIL` | normal sin HE / utilidades pagadas | devengo mensual, pago trimestral SIGAT |
-| ISLR | `VE_ISLR` | gravable × % AR-I | % en la ficha del empleado (hr.version, versionado por fecha) |
+| ISLR | `VE_ISLR` | gravable × % AR-I | % en el contrato (`hr.contract.l10n_ve_ari_percentage`), sin versionado por fecha |
 | CEPP 9% | `VE_CEPP_PAT` | **todo pago** + cesta, piso IMI USD | Forma 19 DPP |
 | Cesta ticket | `VE_CESTA` | USD 40/mes indexado | fuera del NET, categoría propia |
 | HE/bono nocturno/feriados/comisiones/bonos/embargos | inputs | — | `Otras entradas` del payslip |
@@ -35,10 +36,11 @@ venezolana completa sobre `hr_payroll_account`.
 
 ## Decisiones (ponytail)
 
-- **`hr.version.wage` es el monto POR PERÍODO de pago** (semántica del motor
-  Odoo 19: los worked days reparten el wage íntegro en cada recibo y el costo
-  anual usa 24 pagos semi-monthly). Empleado quincenal de $500/mes → cargar
-  **wage = 250**. Los helpers mensualizan con `_ve_monthly_wage()`.
+- **`hr.contract.wage` es el monto POR PERÍODO de pago**: los worked days
+  reparten el wage íntegro en cada recibo y el costo anual usa 24 pagos
+  semi-monthly. Empleado quincenal de $500/mes → cargar **wage = 250**. Los
+  helpers mensualizan con `_ve_monthly_wage()`. (En la serie 19 el portador
+  era `hr.version`; en 18 es `hr.contract`.)
 - Sueldo **solo en moneda de compañía (USD)** — el usuario eligió USD como
   moneda de cuenta; agregar `wage_mode` VES cuando exista un contrato pactado
   en Bs.
@@ -53,14 +55,18 @@ venezolana completa sobre `hr_payroll_account`.
 - Frecuencias soportadas: mensual y quincenal — cualquier otra lanza
   UserError (nada de defaults silenciosos).
 - La cuenta 210501 se marca conciliable en el hook (exigencia de
-  hr_payroll_account para registrar pagos desde el payslip).
-- **Configurar el diario de nómina** (en la estructura salarial) **con cuenta
-  por defecto** (p. ej. 430105 Ganancia por Redondeo): el core ajusta ahí los
-  centavos de redondeo por línea del asiento.
-- Motor OCA (`payroll` community): **camino soportado, no implementado** —
-  OCA 19.0 aún no porta `payroll_account`. Toda la lógica VE está en helpers
-  engine-neutral de `hr_payslip` (las reglas son one-liners), así que un
-  adapter futuro solo duplica el XML de reglas.
+  `payroll_account` para registrar pagos desde el payslip).
+- **Configurar el diario de nómina del CONTRATO** (`hr.contract.journal_id` —
+  en OCA `payroll_account` el diario vive en el contrato, no en la estructura)
+  **con cuenta por defecto** (p. ej. 430105 Ganancia por Redondeo): el core
+  cuadra ahí los céntimos de redondeo y, sin esa cuenta, validar el recibo
+  falla con *"The Expense Journal has not properly configured the Debit
+  Account!"* (`payroll_account/models/hr_payslip.py:118`). El diario de las
+  **provisiones** es aparte y se configura en la compañía
+  (`l10n_ve_payroll_journal_id`).
+- Motor: **OCA `payroll` + `payroll_account`**, el camino implementado en 18.
+  Toda la lógica VE está en helpers engine-neutral de `hr_payslip` (las reglas
+  son one-liners), así que portarla a otro motor solo duplica el XML de reglas.
 - Jornada 8 h para la hora extra; leer del calendario si un cliente pacta
   jornadas menores.
 

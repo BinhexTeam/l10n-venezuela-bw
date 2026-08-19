@@ -9,12 +9,17 @@ from odoo.exceptions import UserError
 
 # Flag de hr.salary.rule que define cada base legal venezolana.
 VE_BASE_FLAGS = {
-    "cotizable": "l10n_ve_salarial",           # IVSS / RPE / FAOV (salario, art. 104 LOTTT)
-    "normal": "l10n_ve_in_salario_normal",     # vacaciones, bono vacacional, referencia general
-    "inces": "l10n_ve_in_inces_base",          # INCES 2% (normal sin HE ni accidentales)
-    "islr": "l10n_ve_in_islr_base",            # retención ISLR (AR-I)
-    "pension": "l10n_ve_in_pension_base",      # CEPP 9% (todo pago, salarial o no)
+    "cotizable": "l10n_ve_salarial",  # IVSS / RPE / FAOV (salario, art. 104 LOTTT)
+    "normal": "l10n_ve_in_salario_normal",  # vacaciones, bono vacacional, referencia general
+    "inces": "l10n_ve_in_inces_base",  # INCES 2% (normal sin HE ni accidentales)
+    "islr": "l10n_ve_in_islr_base",  # retención ISLR (AR-I)
+    "pension": "l10n_ve_in_pension_base",  # CEPP 9% (todo pago, salarial o no)
 }
+
+
+# Código de la línea de días laborables que siembra OCA payroll
+# (payroll/models/hr_payslip.py:393).
+WORKED_DAYS_CODE = "WORK100"
 
 
 class HrPayslip(models.Model):
@@ -22,18 +27,25 @@ class HrPayslip(models.Model):
 
     l10n_ve_payment_date = fields.Date(
         string="Fecha de pago (VE)",
-        compute="_compute_l10n_ve_payment_date", store=True, readonly=False,
+        compute="_compute_l10n_ve_payment_date",
+        store=True,
+        readonly=False,
         help="Fecha prevista de pago: su tasa BCV rige todos los montos "
-             "legales en Bs y el contravalor del recibo.")
+        "legales en Bs y el contravalor del recibo.",
+    )
     l10n_ve_bcv_rate = fields.Float(
-        string="Tasa BCV (Bs/moneda cía.)", digits=(16, 6),
-        compute="_compute_l10n_ve_bcv_rate", store=True, readonly=False,
+        string="Tasa BCV (Bs/moneda cía.)",
+        digits=(16, 6),
+        compute="_compute_l10n_ve_bcv_rate",
+        store=True,
+        readonly=False,
         help="Bolívares por unidad de la moneda de la compañía a la fecha de "
-             "pago. Se congela al almacenarse; el gerente de nómina puede "
-             "corregirla manualmente.")
+        "pago. Se congela al almacenarse; el gerente de nómina puede "
+        "corregirla manualmente.",
+    )
     l10n_ve_total_ves = fields.Float(
-        string="Neto en Bs", digits=(16, 2),
-        compute="_compute_l10n_ve_total_ves")
+        string="Neto en Bs", digits=(16, 2), compute="_compute_l10n_ve_total_ves"
+    )
 
     @api.depends("date_to")
     def _compute_l10n_ve_payment_date(self):
@@ -52,14 +64,22 @@ class HrPayslip(models.Model):
                 # res.currency._convert cae en silencio a 1:1 sin tasa cargada;
                 # aquí eso sería un recibo errado, así que solo se acepta una
                 # tasa real (mismo guard que l10n.ve.ut._require_ves_rate).
-                has_rate = self.env["res.currency.rate"].sudo().search_count([
-                    ("currency_id", "=", ves.id),
-                    ("company_id", "in", [slip.company_id.id, False]),
-                    ("name", "<=", date),
-                ], limit=1)
+                has_rate = (
+                    self.env["res.currency.rate"]
+                    .sudo()
+                    .search_count(
+                        [
+                            ("currency_id", "=", ves.id),
+                            ("company_id", "in", [slip.company_id.id, False]),
+                            ("name", "<=", date),
+                        ],
+                        limit=1,
+                    )
+                )
                 if has_rate:
                     rate = Currency._get_conversion_rate(
-                        slip.company_id.currency_id, ves, slip.company_id, date)
+                        slip.company_id.currency_id, ves, slip.company_id, date
+                    )
             slip.l10n_ve_bcv_rate = rate
 
     @api.depends("line_ids.total", "l10n_ve_bcv_rate")
@@ -71,14 +91,17 @@ class HrPayslip(models.Model):
     # ------------------------------------------------------------------
     # Helpers de cálculo — las reglas salariales son one-liners sobre esto.
     # Solo usan la intersección de APIs Enterprise/OCA (date_from/date_to,
-    # employee, versión vía _ve_version) para portabilidad futura.
+    # employee, contrato vía _ve_contract) para portabilidad futura.
     # ------------------------------------------------------------------
 
-    def _ve_version(self):
-        """Contrato vigente del recibo (hr.version en 18/19; en un futuro
-        adapter OCA sería el contract)."""
+    def _ve_contract(self):
+        """Contrato vigente del recibo.
+
+        En Odoo 18 el portador de wage, schedule_pay y de los campos VE es
+        hr.contract; hr.version es de la serie 19.
+        """
         self.ensure_one()
-        return self.version_id
+        return self.contract_id
 
     def _ve_rate(self):
         self.ensure_one()
@@ -88,10 +111,14 @@ class HrPayslip(models.Model):
             # (nunca pisa un override manual: solo corre con el campo en 0).
             self._compute_l10n_ve_bcv_rate()
         if not self.l10n_ve_bcv_rate:
-            raise UserError(_(
-                "No hay tasa BCV (Bs) cargada al %s: cargue la tasa en "
-                "Contabilidad > Monedas antes de "
-                "calcular la nómina.", self.l10n_ve_payment_date or self.date_to))
+            raise UserError(
+                _(
+                    "No hay tasa BCV (Bs) cargada al %s: cargue la tasa en "
+                    "Contabilidad > Monedas antes de "
+                    "calcular la nómina.",
+                    self.l10n_ve_payment_date or self.date_to,
+                )
+            )
         return self.l10n_ve_bcv_rate
 
     def _ve_require_usd(self):
@@ -101,27 +128,39 @@ class HrPayslip(models.Model):
         operan en USD — fail loud si eso cambia."""
         self.ensure_one()
         if self.company_id.currency_id.name != "USD":
-            raise UserError(_(
-                "Los parámetros de nómina VE indexados están en USD y la "
-                "moneda de la compañía es %s: agregue la conversión en "
-                "l10n_ve_bw_payroll.", self.company_id.currency_id.name))
+            raise UserError(
+                _(
+                    "Los parámetros de nómina VE indexados están en USD y la "
+                    "moneda de la compañía es %s: agregue la conversión en "
+                    "l10n_ve_bw_payroll.",
+                    self.company_id.currency_id.name,
+                )
+            )
 
     def _ve_param(self, code):
-        """Parámetro legal vigente a la fecha del recibo (hr.rule.parameter)."""
+        """Parámetro legal vigente a la fecha del recibo (base.time.parameter).
+
+        La fecha va EXPLÍCITA: rule_parameter() de payroll_rule_time_parameter
+        cae en ``date_from`` cuando no se le pasa ninguna, y el cálculo
+        venezolano resuelve siempre contra el cierre del período.
+        """
         self.ensure_one()
-        return self.env["hr.rule.parameter"]._get_parameter_from_code(
-            code, self.date_to)
+        return self.rule_parameter(code, date=self.date_to)
 
     def _ve_period_ratio(self):
         # Fail loud ante frecuencias no soportadas: un default silencioso
         # desmensualizaría topes y cesta (p. ej. bi-weekly son 26 pagos/año,
         # no 24 — soportarlo requiere ratio 12/26 y prorrateos documentados).
-        sched = self._ve_version().schedule_pay or "monthly"
+        sched = self._ve_contract().schedule_pay or "monthly"
         ratios = {"monthly": 1.0, "semi-monthly": 0.5}
         if sched not in ratios:
-            raise UserError(_(
-                "Frecuencia de pago '%s' no soportada por la nómina VE: use "
-                "mensual o quincenal (semi-monthly).", sched))
+            raise UserError(
+                _(
+                    "Frecuencia de pago '%s' no soportada por la nómina VE: use "
+                    "mensual o quincenal (semi-monthly).",
+                    sched,
+                )
+            )
         return ratios[sched]
 
     def _ve_mondays(self):
@@ -132,22 +171,52 @@ class HrPayslip(models.Model):
             return 0
         return (self.date_to - first).days // 7 + 1
 
-    # Semántica Odoo 19: hr.version.wage es el monto POR PERÍODO de pago (el
-    # motor de worked days reparte el wage íntegro en cada recibo; el costo
-    # anual usa 24 pagos semi-monthly). Quincenal → cargar la mitad del
-    # sueldo mensual en el contrato.
+    # hr.contract.wage es el monto POR PERÍODO de pago (el motor de worked
+    # days reparte el wage íntegro en cada recibo; el costo anual usa 24 pagos
+    # semi-monthly). Quincenal → cargar la mitad del sueldo mensual en el
+    # contrato.
 
     def _ve_monthly_wage(self):
         self.ensure_one()
-        return (self._ve_version().wage or 0.0) / self._ve_period_ratio()
+        return (self._ve_contract().wage or 0.0) / self._ve_period_ratio()
 
     def _ve_basic_wage(self):
+        """Salario básico del período, prorrateado por días efectivamente
+        pagados.
+
+        OCA payroll no tiene `_get_paid_amount()` —era de Enterprise, donde
+        cada línea de días trabajados lleva su propio importe— y su
+        hr.payslip.worked_days solo guarda días y horas
+        (payroll/models/hr_payslip_worked_days.py). El prorrateo se calcula
+        aquí sobre la misma base: WORK100 son los días laborables completos
+        del calendario, sin descontar ausencias
+        (payroll/models/hr_payslip.py:377-397), y cada ausencia añade su
+        propia línea.
+
+        Sin líneas de días trabajados (cálculo manual, tests) se paga el wage
+        del período completo, igual que antes.
+        """
         self.ensure_one()
-        # Con worked days delega en el motor (prorratea ausencias); sin worked
-        # days (cálculo manual, tests) paga el wage del período completo.
-        if self.worked_days_line_ids:
-            return self._get_paid_amount()
-        return self._ve_version().wage or 0.0
+        lines = self.worked_days_line_ids
+        if not lines:
+            return self._ve_contract().wage or 0.0
+        wage = self._ve_contract().wage or 0.0
+        worked = sum(
+            line.number_of_days for line in lines if line.code == WORKED_DAYS_CODE
+        )
+        if not worked:
+            return wage
+        # El signo de las ausencias depende de payroll.leaves_positive
+        # (payroll/models/hr_payslip.py:331-333 y :360-373): por defecto son
+        # negativas y basta con sumar; con el ajuste activo son positivas y
+        # hay que restarlas para no pagarlas dos veces.
+        leaves = sum(
+            line.number_of_days for line in lines if line.code != WORKED_DAYS_CODE
+        )
+        if self.env["ir.config_parameter"].sudo().get_param("payroll.leaves_positive"):
+            leaves = -leaves
+        paid = worked + leaves
+        return wage * paid / worked
 
     def _ve_daily_wage(self):
         """Salario diario LOTTT: sueldo MENSUAL / 30 (base de HE y feriados),
@@ -159,15 +228,20 @@ class HrPayslip(models.Model):
         la fecha dada (suma de líneas cuyas reglas tienen `flag`, incluye
         variables); sin historial, el wage mensualizado."""
         self.ensure_one()
-        slip = self.env["hr.payslip"].search([
-            ("employee_id", "=", self.employee_id.id),
-            ("state", "in", ("validated", "paid")),
-            ("struct_id.code", "=", "VEREG"),
-            ("date_to", "<=", before_date),
-        ], order="date_to desc", limit=1)
+        slip = self.env["hr.payslip"].search(
+            [
+                ("employee_id", "=", self.employee_id.id),
+                ("state", "=", "done"),
+                ("struct_id.code", "=", "VEREG"),
+                ("date_to", "<=", before_date),
+            ],
+            order="date_to desc",
+            limit=1,
+        )
         if slip:
-            base = sum(line.total for line in slip.line_ids
-                       if line.salary_rule_id[flag])
+            base = sum(
+                line.total for line in slip.line_ids if line.salary_rule_id[flag]
+            )
             # ponytail: en quincenal mensualiza dividiendo por el ratio del
             # último recibo; una comisión pagada UNA vez al mes se duplicaría
             # — aceptable mientras las variables se paguen por quincena.
@@ -178,28 +252,33 @@ class HrPayslip(models.Model):
         """Salario NORMAL del mes anterior al período (art. 121 LOTTT): base
         del pago de vacaciones y bono vacacional."""
         return self._ve_monthly_base_from_history(
-            "l10n_ve_in_salario_normal", self.date_from)
+            "l10n_ve_in_salario_normal", self.date_from
+        )
 
     def _ve_util_average_daily(self):
         """Promedio diario del salario normal del ejercicio (art. 131 LOTTT):
         base del pago de utilidades. Agrupa los recibos regulares validados
         del año calendario por mes; sin historial, el sueldo del contrato."""
         self.ensure_one()
-        slips = self.env["hr.payslip"].search([
-            ("employee_id", "=", self.employee_id.id),
-            ("state", "in", ("validated", "paid")),
-            ("struct_id.code", "=", "VEREG"),
-            ("date_from", ">=", self.date_to.replace(month=1, day=1)),
-            ("date_to", "<=", self.date_to),
-        ])
+        slips = self.env["hr.payslip"].search(
+            [
+                ("employee_id", "=", self.employee_id.id),
+                ("state", "=", "done"),
+                ("struct_id.code", "=", "VEREG"),
+                ("date_from", ">=", self.date_to.replace(month=1, day=1)),
+                ("date_to", "<=", self.date_to),
+            ]
+        )
         if not slips:
             return self._ve_monthly_wage() / 30.0
         months = {}
         for slip in slips:
             key = (slip.date_to.year, slip.date_to.month)
             months[key] = months.get(key, 0.0) + sum(
-                line.total for line in slip.line_ids
-                if line.salary_rule_id.l10n_ve_in_salario_normal)
+                line.total
+                for line in slip.line_ids
+                if line.salary_rule_id.l10n_ve_in_salario_normal
+            )
         return sum(months.values()) / len(months) / 30.0
 
     def _ve_hourly_wage(self):
@@ -214,7 +293,13 @@ class HrPayslip(models.Model):
         flag = VE_BASE_FLAGS[kind]
         total = 0.0
         for rule in self.struct_id.rule_ids.filtered(lambda r: r[flag]):
-            total += result_rules[rule.code]["total"]
+            # result_rules es un BrowsableObject de OCA: no admite subíndice y
+            # sus valores son BaseBrowsableObject, no dicts
+            # (payroll/models/hr_payslip.py:538, base_browsable.py:10-25). El
+            # código de la regla es dinámico, así que se lee del `.dict` en vez
+            # de por atributo, y las reglas aún no calculadas suman 0.
+            line = result_rules.dict.get(rule.code)
+            total += line.total if line else 0.0
         return total
 
     def _ve_monthly_base(self, kind, result_rules):
@@ -269,8 +354,8 @@ class HrPayslip(models.Model):
         tras `years` cumplidos devenga 15 + years — misma fórmula que la
         fracción del finiquito (liquidacion_wizard)."""
         self.ensure_one()
-        version = self._ve_version()
-        start = version.contract_date_start or self.employee_id._get_first_contract_date()
+        contract = self._ve_contract()
+        start = contract.date_start or self.employee_id._get_first_contract_date()
         years = relativedelta(self.date_to, start).years if start else 0
         return min(15 + years, 30)
 
@@ -279,7 +364,9 @@ class HrPayslip(models.Model):
         bono vacacional (art. 122 LOTTT)."""
         normal = self._ve_base("cotizable", result_rules)
         util_days = self.company_id.l10n_ve_utilidades_days or 30
-        return normal * (1 + util_days / 360.0 + self._ve_bono_vacacional_days() / 360.0)
+        return normal * (
+            1 + util_days / 360.0 + self._ve_bono_vacacional_days() / 360.0
+        )
 
     def _ve_faov_employee(self, result_rules):
         rate = self._ve_param("l10n_ve_faov_emp_rate")
@@ -292,7 +379,7 @@ class HrPayslip(models.Model):
     # --- ISLR sobre sueldos (Decreto 1.808: % autodeterminado en el AR-I) ---
 
     def _ve_islr(self, result_rules):
-        pct = self._ve_version().l10n_ve_ari_percentage
+        pct = self._ve_contract().l10n_ve_ari_percentage
         if not pct:
             return 0.0
         return -(self._ve_base("islr", result_rules) * pct / 100.0)
@@ -313,7 +400,7 @@ class HrPayslip(models.Model):
 
     def _ve_cesta_ticket(self):
         self.ensure_one()
-        if not self._ve_version().l10n_ve_cesta_ticket:
+        if not self._ve_contract().l10n_ve_cesta_ticket:
             return 0.0
         self._ve_require_usd()
         return self._ve_param("l10n_ve_cesta_ticket_usd") * self._ve_period_ratio()

@@ -1,10 +1,57 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8" ?>
 <!-- Copyright 2026 BWEALTHICS LLC -->
 <odoo>
+    <!-- OCA payroll define BASIC/ALW/GROSS/DED/NET/COMP en su fichero de
+         DEMO (payroll/demo/hr_payroll_demo.xml:7-29), no en data: sin datos de
+         demostración esos XML-ID no existen y las reglas venezolanas quedarían
+         sin categoría. Por eso la suite trae sus propios registros.
+
+         Sin parent_id, igual que OCA. _sum_salary_rule_category sube por la
+         jerarquía acumulando importes (payroll/models/hr_payslip.py:674-684),
+         y las reglas de total devengado y neto SÍ leen los acumuladores
+         (`categories.BASIC + categories.ALW`, etc.). Con el árbol plano cada
+         categoría acumula solo sus propias reglas y esas sumas son exactas;
+         colgar BASIC o ALW de GROSS haría que GROSS se sumara dos veces.
+
+         company_id se deja vacío: la ir.rule de OCA sobre este modelo ya
+         admite los registros sin compañía
+         (payroll/security/hr_payroll_security.xml:69-76). -->
+    <record id="salary_rule_category_basic" model="hr.salary.rule.category">
+        <field name="name">Salario Básico</field>
+        <field name="code">BASIC</field>
+        <field name="company_id" eval="False" />
+    </record>
+    <record id="salary_rule_category_alw" model="hr.salary.rule.category">
+        <field name="name">Asignaciones</field>
+        <field name="code">ALW</field>
+        <field name="company_id" eval="False" />
+    </record>
+    <record id="salary_rule_category_gross" model="hr.salary.rule.category">
+        <field name="name">Total Devengado</field>
+        <field name="code">GROSS</field>
+        <field name="company_id" eval="False" />
+    </record>
+    <record id="salary_rule_category_ded" model="hr.salary.rule.category">
+        <field name="name">Deducciones</field>
+        <field name="code">DED</field>
+        <field name="company_id" eval="False" />
+    </record>
+    <record id="salary_rule_category_net" model="hr.salary.rule.category">
+        <field name="name">Neto a Pagar</field>
+        <field name="code">NET</field>
+        <field name="company_id" eval="False" />
+    </record>
+    <record id="salary_rule_category_comp" model="hr.salary.rule.category">
+        <field name="name">Aportes Patronales</field>
+        <field name="code">COMP</field>
+        <field name="company_id" eval="False" />
+    </record>
+
     <!-- Categoría propia: la cesta ticket no es salarial ni entra en el NET
          (se paga junto, pero es beneficio de alimentación, no salario). -->
     <record id="salary_rule_category_cesta" model="hr.salary.rule.category">
         <field name="name">Cesta Ticket</field>
         <field name="code">CESTA</field>
+        <field name="company_id" eval="False" />
     </record>
 </odoo>

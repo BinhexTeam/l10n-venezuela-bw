@@ -7,16 +7,26 @@ class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
     l10n_ve_ivss_employer_number = fields.Char(
-        related="company_id.l10n_ve_ivss_employer_number", readonly=False)
+        related="company_id.l10n_ve_ivss_employer_number", readonly=False
+    )
     l10n_ve_faov_employer_number = fields.Char(
-        related="company_id.l10n_ve_faov_employer_number", readonly=False)
+        related="company_id.l10n_ve_faov_employer_number", readonly=False
+    )
     l10n_ve_inces_employer_number = fields.Char(
-        related="company_id.l10n_ve_inces_employer_number", readonly=False)
+        related="company_id.l10n_ve_inces_employer_number", readonly=False
+    )
     l10n_ve_inces_contributor = fields.Boolean(
-        related="company_id.l10n_ve_inces_contributor", readonly=False)
+        related="company_id.l10n_ve_inces_contributor", readonly=False
+    )
     l10n_ve_ivss_risk = fields.Selection(
-        related="company_id.l10n_ve_ivss_risk", readonly=False)
+        related="company_id.l10n_ve_ivss_risk", readonly=False
+    )
     l10n_ve_utilidades_days = fields.Integer(
-        related="company_id.l10n_ve_utilidades_days", readonly=False)
+        related="company_id.l10n_ve_utilidades_days", readonly=False
+    )
     l10n_ve_prestaciones_mode = fields.Selection(
-        related="company_id.l10n_ve_prestaciones_mode", readonly=False)
+        related="company_id.l10n_ve_prestaciones_mode", readonly=False
+    )
+    l10n_ve_payroll_journal_id = fields.Many2one(
+        related="company_id.l10n_ve_payroll_journal_id", readonly=False
+    )

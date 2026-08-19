@@ -10,15 +10,17 @@ nueva) desde odoo-bin shell:
     from odoo.addons.l10n_ve_bw_payroll.hooks import map_rule_accounts
     map_rule_accounts(env, env['res.company'].browse(<id>))
 """
+
 import logging
 
 _logger = logging.getLogger(__name__)
 
 # XML-ID de la regla -> (código cuenta débito, código cuenta crédito)
-# Convención hr_payroll_account: una regla de monto NEGATIVO (deducción) lleva
-# su pasivo en el slot de DÉBITO — el core invierte el signo y lo acredita
-# (ver l10n_be_hr_payroll_account: "this is a credit, but the amount is
-# negative"). Ponerlo en account_credit lo DEBITARÍA.
+# Convención de OCA payroll_account, idéntica a la de Enterprise: una regla de
+# monto NEGATIVO (deducción) lleva su pasivo en el slot de DÉBITO, porque
+# _prepare_debit_line invierte el signo y lo acredita
+# (payroll_account/models/hr_payslip.py:151-152). Ponerlo en account_credit lo
+# DEBITARÍA.
 RULE_ACCOUNTS = {
     "rule_ve_reg_basic": ("610101", None),
     "rule_ve_reg_bnoct": ("610102", None),
@@ -74,7 +76,7 @@ RULE_ACCOUNTS = {
 }
 
 # Cuentas que el chart puede no tener aún en compañías con ve_bw instalado
-# antes del bump 19.0.1.1.0 (el template no re-carga en upgrade).
+# antes del bump 1.1.0 de la serie (el template no re-carga en upgrade).
 MISSING_ACCOUNTS = [
     ("610305", "Aporte Contribución Especial de Pensiones", "expense"),
     ("210510", "Contribución Especial de Pensiones por Pagar", "liability_current"),
@@ -84,15 +86,20 @@ MISSING_ACCOUNTS = [
 def _ensure_accounts(env, company):
     Account = env["account.account"].with_company(company)
     for code, name, account_type in MISSING_ACCOUNTS:
-        if not Account.search_count([
-                ("code", "=", code), ("company_ids", "in", company.id)], limit=1):
-            Account.create({
-                "code": code,
-                "name": name,
-                "account_type": account_type,
-                "company_ids": [(6, 0, [company.id])],
-            })
-            _logger.info("l10n_ve_bw_payroll: cuenta %s creada en %s", code, company.name)
+        if not Account.search_count(
+            [("code", "=", code), ("company_ids", "in", company.id)], limit=1
+        ):
+            Account.create(
+                {
+                    "code": code,
+                    "name": name,
+                    "account_type": account_type,
+                    "company_ids": [(6, 0, [company.id])],
+                }
+            )
+            _logger.info(
+                "l10n_ve_bw_payroll: cuenta %s creada en %s", code, company.name
+            )
 
 
 def map_rule_accounts(env, company):
@@ -100,12 +107,16 @@ def map_rule_accounts(env, company):
     Account = env["account.account"].with_company(company)
 
     def _account(code):
-        account = Account.search([
-            ("code", "=", code), ("company_ids", "in", company.id)], limit=1)
+        account = Account.search(
+            [("code", "=", code), ("company_ids", "in", company.id)], limit=1
+        )
         if not account:
             _logger.warning(
                 "l10n_ve_bw_payroll: cuenta %s inexistente en %s — la regla "
-                "quedará sin mapear", code, company.name)
+                "quedará sin mapear",
+                code,
+                company.name,
+            )
         return account
 
     for xmlid, (debit, credit) in RULE_ACCOUNTS.items():
@@ -118,8 +129,11 @@ def map_rule_accounts(env, company):
         rule.account_debit = _account(debit) if debit else False
         rule.account_credit = _account(credit) if credit else False
 
-    # Las cuentas crédito de las reglas NET deben ser conciliables para poder
-    # registrar el pago desde el payslip (exigencia de hr_payroll_account).
+    # Las cuentas crédito de las reglas NET se dejan conciliables para poder
+    # cruzar el pago contra el pasivo del recibo. OCA payroll_account no lo
+    # exige —a diferencia de hr_payroll_account, que registraba el pago desde
+    # el propio recibo—, pero son cuentas de pasivo que se saldan con el pago
+    # y sin `reconcile` no hay forma de conciliarlas.
     for net_code in ("210501", "210508"):
         net_account = _account(net_code)
         if net_account and not net_account.reconcile:
@@ -131,6 +145,7 @@ def post_init_hook(env):
     if not companies:
         _logger.warning(
             "l10n_ve_bw_payroll: ninguna compañía usa el chart ve_bw; "
-            "las cuentas de las reglas quedaron sin mapear.")
+            "las cuentas de las reglas quedaron sin mapear."
+        )
     for company in companies:
         map_rule_accounts(env, company)

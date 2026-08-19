@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 BWEALTHICS LLC -->
+<odoo>
+    <!-- hr.payslip.input.type no existe en Odoo 18. El equivalente de OCA es
+         hr.rule.input (payroll/models/hr_rule_input.py), que declara qué
+         entradas admite CADA regla salarial: `input_id` es obligatorio y
+         apunta a la regla que consume el código.
+
+         El modelo de OCA no tiene `is_quantity`, `country_id` ni `struct_ids`:
+         la estructura se deduce de la regla, y la cantidad no hace falta
+         porque hr.payslip.input lleva `amount` y `amount_qty` a la vez
+         (payroll/models/hr_payslip_input.py). Los códigos de horas y días
+         siguen leyéndose por `.amount`, igual que antes. -->
+    <record
+    id="rule_input_bnoct_h"
+    model="hr.rule.input"
+  >  <!-- cantidad (horas/días) -->
+        <field name="name">Horas de Bono Nocturno</field>
+        <field name="code">BNOCT_H</field>
+        <field name="input_id" ref="rule_ve_reg_bnoct" />
+    </record>
+    <record id="rule_input_hed_h" model="hr.rule.input">  <!-- cantidad (horas/días) -->
+        <field name="name">Horas Extras Diurnas</field>
+        <field name="code">HED_H</field>
+        <field name="input_id" ref="rule_ve_reg_hed" />
+    </record>
+    <record id="rule_input_hen_h" model="hr.rule.input">  <!-- cantidad (horas/días) -->
+        <field name="name">Horas Extras Nocturnas</field>
+        <field name="code">HEN_H</field>
+        <field name="input_id" ref="rule_ve_reg_hen" />
+    </record>
+    <record
+    id="rule_input_feriado_d"
+    model="hr.rule.input"
+  >  <!-- cantidad (horas/días) -->
+        <field name="name">Días Feriado/Descanso Trabajados</field>
+        <field name="code">FERIADO_D</field>
+        <field name="input_id" ref="rule_ve_reg_feriado" />
+    </record>
+    <record id="rule_input_comis" model="hr.rule.input">
+        <field name="name">Comisiones</field>
+        <field name="code">COMIS</field>
+        <field name="input_id" ref="rule_ve_reg_comis" />
+    </record>
+    <record id="rule_input_bono_ns" model="hr.rule.input">
+        <field name="name">Bono No Salarial</field>
+        <field name="code">BONO_NS</field>
+        <field name="input_id" ref="rule_ve_reg_bono_ns" />
+    </record>
+    <record id="rule_input_embargo" model="hr.rule.input">
+        <field name="name">Retención Judicial (Manutención)</field>
+        <field name="code">EMBARGO</field>
+        <field name="input_id" ref="rule_ve_reg_embargo" />
+    </record>
+    <record
+    id="rule_input_util_d"
+    model="hr.rule.input"
+  >  <!-- cantidad (horas/días) -->
+        <field name="name">Días de Utilidades</field>
+        <field name="code">UTIL_D</field>
+        <field name="input_id" ref="rule_ve_util_util" />
+    </record>
+    <record id="rule_input_vac_d" model="hr.rule.input">  <!-- cantidad (horas/días) -->
+        <field name="name">Días de Vacaciones a Pagar</field>
+        <field name="code">VAC_D</field>
+        <field name="input_id" ref="rule_ve_vac_vac" />
+    </record>
+    <record
+    id="rule_input_bvac_d"
+    model="hr.rule.input"
+  >  <!-- cantidad (horas/días) -->
+        <field name="name">Días de Bono Vacacional</field>
+        <field name="code">BVAC_D</field>
+        <field name="input_id" ref="rule_ve_vac_bvac" />
+    </record>
+    <record id="rule_input_liq_prest_gar" model="hr.rule.input">
+        <field name="name">Liquidación: Garantía de Prestaciones</field>
+        <field name="code">LIQ_PREST_GAR</field>
+        <field name="input_id" ref="rule_ve_liq_prest_gar" />
+    </record>
+    <record id="rule_input_liq_prest_trim" model="hr.rule.input">
+        <field name="name">Liquidación: Garantía del Trimestre en Curso</field>
+        <field name="code">LIQ_PREST_TRIM</field>
+        <field name="input_id" ref="rule_ve_liq_prest_trim" />
+    </record>
+    <record id="rule_input_liq_prest_extra" model="hr.rule.input">
+        <field name="name">Liquidación: Diferencia Retroactivo (art. 142.d)</field>
+        <field name="code">LIQ_PREST_EXTRA</field>
+        <field name="input_id" ref="rule_ve_liq_prest_extra" />
+    </record>
+    <record id="rule_input_liq_int" model="hr.rule.input">
+        <field name="name">Liquidación: Intereses de Prestaciones</field>
+        <field name="code">LIQ_INT</field>
+        <field name="input_id" ref="rule_ve_liq_int" />
+    </record>
+    <record id="rule_input_liq_vac" model="hr.rule.input">
+        <field name="name">Liquidación: Vacaciones Fraccionadas</field>
+        <field name="code">LIQ_VAC</field>
+        <field name="input_id" ref="rule_ve_liq_vac" />
+    </record>
+    <record id="rule_input_liq_bvac" model="hr.rule.input">
+        <field name="name">Liquidación: Bono Vacacional Fraccionado</field>
+        <field name="code">LIQ_BVAC</field>
+        <field name="input_id" ref="rule_ve_liq_bvac" />
+    </record>
+    <record id="rule_input_liq_util" model="hr.rule.input">
+        <field name="name">Liquidación: Utilidades Fraccionadas</field>
+        <field name="code">LIQ_UTIL</field>
+        <field name="input_id" ref="rule_ve_liq_util" />
+    </record>
+</odoo>

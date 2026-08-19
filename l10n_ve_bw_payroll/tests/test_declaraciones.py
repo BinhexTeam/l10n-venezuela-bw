@@ -16,17 +16,18 @@ from .common import PayslipVeCommon
 
 @tagged("post_install", "-at_install")
 class TestDeclaracionesVe(PayslipVeCommon):
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.slip = cls._make_payslip(cls)
         cls.slip.action_payslip_done()
-        cls.wizard = cls.env["l10n.ve.declaraciones.wizard"].create({
-            "company_id": cls.company.id,
-            "date_from": "2026-07-01",
-            "date_to": "2026-07-31",
-        })
+        cls.wizard = cls.env["l10n.ve.declaraciones.wizard"].create(
+            {
+                "company_id": cls.company.id,
+                "date_from": "2026-07-01",
+                "date_to": "2026-07-31",
+            }
+        )
 
     def test_tiuna_rows(self):
         rows = self.wizard._tiuna_rows()
@@ -65,16 +66,28 @@ class TestDeclaracionesVe(PayslipVeCommon):
     def test_cepp_floor_aggregation(self):
         # Sueldo bajo pagado en quincenas: por recibo el piso se prorratea,
         # y la Forma 19 agrega el mes completo con el piso una sola vez.
-        self.version.write({"schedule_pay": "semi-monthly", "wage": 50.0,
-                            "l10n_ve_cesta_ticket": False,
-                            "l10n_ve_ari_percentage": 0.0})
+        self.contract.write(
+            {
+                "schedule_pay": "semi-monthly",
+                "wage": 50.0,
+                "l10n_ve_cesta_ticket": False,
+                "l10n_ve_ari_percentage": 0.0,
+            }
+        )
         q1 = self._make_payslip(date_from="2026-08-01", date_to="2026-08-15")
         q2 = self._make_payslip(date_from="2026-08-16", date_to="2026-08-31")
-        (q1 + q2).action_payslip_done()
-        wiz = self.env["l10n.ve.declaraciones.wizard"].create({
-            "company_id": self.company.id,
-            "date_from": "2026-08-01", "date_to": "2026-08-31",
-        })
+        # Uno a uno: action_payslip_done() de OCA lee
+        # self.prevent_compute_on_confirm (payroll/models/hr_payslip.py:209),
+        # que es un campo related y exige singleton.
+        for slip in q1 + q2:
+            slip.action_payslip_done()
+        wiz = self.env["l10n.ve.declaraciones.wizard"].create(
+            {
+                "company_id": self.company.id,
+                "date_from": "2026-08-01",
+                "date_to": "2026-08-31",
+            }
+        )
         rows = wiz._cepp_rows()
         self.assertEqual(len(rows), 1)
         r = rows[0]
@@ -86,9 +99,12 @@ class TestDeclaracionesVe(PayslipVeCommon):
     def test_tiuna_includes_vacation_slip(self):
         # El recibo VEVAC también cotiza IVSS/RPE: sus cotizaciones entran al
         # soporte, pero los lunes solo cuentan del recibo regular.
-        vac = self._make_payslip(struct=self.struct_vac,
-                                 date_from="2026-07-01", date_to="2026-07-31",
-                                 inputs={"vac_d": 15, "bvac_d": 16})
+        vac = self._make_payslip(
+            struct=self.struct_vac,
+            date_from="2026-07-01",
+            date_to="2026-07-31",
+            inputs={"vac_d": 15, "bvac_d": 16},
+        )
         vac.action_payslip_done()
         rows = self.wizard._tiuna_rows()
         self.assertEqual(len(rows), 1)
@@ -98,41 +114,58 @@ class TestDeclaracionesVe(PayslipVeCommon):
         self.assertGreater(r["ivss_emp_bs"], 24.0)
         # Identidad de la hoja: semanal × 4% × lunes == IVSS retenido
         self.assertAlmostEqual(
-            r["semanal_bs"] * 0.04 * r["lunes"], r["ivss_emp_bs"], delta=0.02)
+            r["semanal_bs"] * 0.04 * r["lunes"], r["ivss_emp_bs"], delta=0.02
+        )
 
     def test_cross_month_slip_single_attribution(self):
         # Un VEVAC que cruza de mes se atribuye SOLO al mes de su date_to
-        vac = self._make_payslip(struct=self.struct_vac,
-                                 date_from="2026-09-20", date_to="2026-10-05",
-                                 inputs={"vac_d": 10, "bvac_d": 10})
+        vac = self._make_payslip(
+            struct=self.struct_vac,
+            date_from="2026-09-20",
+            date_to="2026-10-05",
+            inputs={"vac_d": 10, "bvac_d": 10},
+        )
         vac.action_payslip_done()
-        wiz_sep = self.env["l10n.ve.declaraciones.wizard"].create({
-            "company_id": self.company.id,
-            "date_from": "2026-09-01", "date_to": "2026-09-30",
-        })
-        wiz_oct = self.env["l10n.ve.declaraciones.wizard"].create({
-            "company_id": self.company.id,
-            "date_from": "2026-10-01", "date_to": "2026-10-31",
-        })
+        wiz_sep = self.env["l10n.ve.declaraciones.wizard"].create(
+            {
+                "company_id": self.company.id,
+                "date_from": "2026-09-01",
+                "date_to": "2026-09-30",
+            }
+        )
+        wiz_oct = self.env["l10n.ve.declaraciones.wizard"].create(
+            {
+                "company_id": self.company.id,
+                "date_from": "2026-10-01",
+                "date_to": "2026-10-31",
+            }
+        )
         self.assertFalse(wiz_sep._faov_rows(), "Septiembre no debe incluirlo")
         self.assertEqual(len(wiz_oct._faov_rows()), 1, "Octubre lo incluye una vez")
 
     def test_headcount_and_rnet(self):
         self.assertEqual(
-            self.wizard._headcount_rows(), [{"mes": "2026-07", "trabajadores": 1}])
+            self.wizard._headcount_rows(), [{"mes": "2026-07", "trabajadores": 1}]
+        )
         rnet = self.wizard._rnet_rows()
         self.assertEqual(len(rnet), 1)
         self.assertEqual(rnet[0]["estado"], "activo")
         self.assertAlmostEqual(rnet[0]["salario_usd"], 500.0, delta=0.03)
 
     def test_he_rows(self):
-        slip = self._make_payslip(date_from="2026-08-01", date_to="2026-08-31",
-                                  inputs={"hed_h": 60, "hen_h": 50})
+        slip = self._make_payslip(
+            date_from="2026-08-01",
+            date_to="2026-08-31",
+            inputs={"hed_h": 60, "hen_h": 50},
+        )
         slip.action_payslip_done()
-        wiz = self.env["l10n.ve.declaraciones.wizard"].create({
-            "company_id": self.company.id,
-            "date_from": "2026-08-01", "date_to": "2026-08-31",
-        })
+        wiz = self.env["l10n.ve.declaraciones.wizard"].create(
+            {
+                "company_id": self.company.id,
+                "date_from": "2026-08-01",
+                "date_to": "2026-08-31",
+            }
+        )
         rows = wiz._he_rows()
         self.assertEqual(len(rows), 1)
         self.assertAlmostEqual(rows[0]["horas_periodo"], 110.0, places=2)
@@ -147,7 +180,8 @@ class TestDeclaracionesVe(PayslipVeCommon):
     def test_arc_report_values(self):
         parser = self.env["report.l10n_ve_bw_payroll.report_arc_employee"]
         values = parser._get_report_values(
-            self.employee.ids, {"year": 2026, "company_id": self.company.id})
+            self.employee.ids, {"year": 2026, "company_id": self.company.id}
+        )
         row = values["table"][self.employee.id]
         self.assertAlmostEqual(row["months"][7]["rem_usd"], 500.0, delta=0.03)
         self.assertAlmostEqual(row["months"][7]["wh_usd"], 50.0, delta=0.03)

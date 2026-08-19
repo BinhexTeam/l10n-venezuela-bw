@@ -1,19 +1,47 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8" ?>
 <!-- Copyright 2026 BWEALTHICS LLC -->
 <odoo>
     <record id="rule_prestaciones_line_company" model="ir.rule">
         <field name="name">Prestaciones: multicompañía</field>
-        <field name="model_id" ref="model_l10n_ve_prestaciones_line"/>
+        <field name="model_id" ref="model_l10n_ve_prestaciones_line" />
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
     <record id="rule_payroll_provision_company" model="ir.rule">
         <field name="name">Provisiones: multicompañía</field>
-        <field name="model_id" ref="model_l10n_ve_payroll_provision"/>
+        <field name="model_id" ref="model_l10n_ve_payroll_provision" />
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
     <record id="rule_payroll_provision_line_company" model="ir.rule">
         <field name="name">Líneas de provisión: multicompañía</field>
-        <field name="model_id" ref="model_l10n_ve_payroll_provision_line"/>
+        <field name="model_id" ref="model_l10n_ve_payroll_provision_line" />
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+
+    <!-- Los parámetros legales venezolanos son NACIONALES, no de empresa: un
+         solo juego (country_id = base.ve, company_id vacío) sirve a todas las
+         compañías VE, incluidas las que se creen después de instalar.
+
+         base_time_parameter restringe sus dos modelos con
+         [('company_id', 'in', company_ids)], sin la rama ('company_id','=',False)
+         que el core de Odoo sí escribe cuando quiere que los registros sin
+         compañía sean visibles (account/security/account_security.xml:162,198).
+         Sin esta corrección los parámetros quedan ocultos tras la ir.rule para
+         cualquier usuario que no sea el superusuario, y el cálculo del recibo
+         falla al no encontrar ninguna tasa. -->
+    <record
+    id="base_time_parameter.base_time_parameter_multi_company_rule"
+    model="ir.rule"
+  >
+        <field
+      name="domain_force"
+    >['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+    <record
+    id="base_time_parameter.base_time_parameter_version_multi_company_rule"
+    model="ir.rule"
+  >
+        <field
+      name="domain_force"
+    >['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
     </record>
 </odoo>

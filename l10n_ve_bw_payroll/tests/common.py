@@ -14,7 +14,7 @@ class PayslipVeCommon(AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.env.user.group_ids += cls.env.ref("hr_payroll.group_hr_payroll_manager")
+        cls.env.user.groups_id += cls.env.ref("payroll.group_payroll_manager")
         cls.company = cls.company_data["company"]
         cls.company.country_id = cls.env.ref("base.ve")
         cls.company.l10n_ve_ivss_risk = "min"
@@ -23,12 +23,14 @@ class PayslipVeCommon(AccountTestInvoicingCommon):
         cls.ves = cls.env.ref("base.VES")
         cls.ves.active = True
         # 1 unidad de moneda de compañía = 100 Bs
-        cls.env["res.currency.rate"].create({
-            "currency_id": cls.ves.id,
-            "name": "2026-01-01",
-            "rate": 100.0,
-            "company_id": cls.company.id,
-        })
+        cls.env["res.currency.rate"].create(
+            {
+                "currency_id": cls.ves.id,
+                "name": "2026-01-01",
+                "rate": 100.0,
+                "company_id": cls.company.id,
+            }
+        )
 
         # Cuentas del chart ve_bw usadas por reglas y provisiones
         Account = cls.env["account.account"].with_company(cls.company)
@@ -66,59 +68,117 @@ class PayslipVeCommon(AccountTestInvoicingCommon):
             ("210704", "Otras CxP", "liability_current"),
             ("430105", "Redondeo Nómina", "income_other"),
         ]:
-            Account.create({
-                "code": code, "name": name, "account_type": atype,
-                "company_ids": [(6, 0, [cls.company.id])],
-            })
+            Account.create(
+                {
+                    "code": code,
+                    "name": name,
+                    "account_type": atype,
+                    "company_ids": [(6, 0, [cls.company.id])],
+                }
+            )
         map_rule_accounts(cls.env, cls.company)
 
         # Diario de nómina con cuenta por defecto (ajustes de redondeo)
-        rounding = cls.env["account.account"].with_company(cls.company).search([
-            ("code", "=", "430105"), ("company_ids", "in", cls.company.id)], limit=1)
-        cls.payroll_journal = cls.env["account.journal"].create({
-            "name": "Nómina VE", "code": "NOMI", "type": "general",
-            "company_id": cls.company.id,
-            "default_account_id": rounding.id,
-        })
+        rounding = (
+            cls.env["account.account"]
+            .with_company(cls.company)
+            .search(
+                [("code", "=", "430105"), ("company_ids", "in", cls.company.id)],
+                limit=1,
+            )
+        )
+        cls.payroll_journal = cls.env["account.journal"].create(
+            {
+                "name": "Nómina VE",
+                "code": "NOMI",
+                "type": "general",
+                "company_id": cls.company.id,
+                "default_account_id": rounding.id,
+            }
+        )
+        # La provisión asienta con el diario de la COMPAÑÍA: en OCA el diario
+        # del recibo cuelga del contrato y la corrida de provisiones no tiene
+        # ninguno (es un devengo de toda la empresa).
+        cls.company.l10n_ve_payroll_journal_id = cls.payroll_journal
         cls.struct_regular = cls.env.ref("l10n_ve_bw_payroll.structure_ve_regular")
         cls.struct_util = cls.env.ref("l10n_ve_bw_payroll.structure_ve_utilidades")
         cls.struct_vac = cls.env.ref("l10n_ve_bw_payroll.structure_ve_vacaciones")
         cls.struct_liq = cls.env.ref("l10n_ve_bw_payroll.structure_ve_liquidacion")
-        for struct in (cls.struct_regular, cls.struct_util, cls.struct_vac, cls.struct_liq):
-            struct.journal_id = cls.payroll_journal
 
-        cls.employee = cls.env["hr.employee"].create({
-            "name": "Trabajador de Prueba",
-            "company_id": cls.company.id,
-        })
-        cls.version = cls.employee.version_id
-        cls.version.write({
-            "wage": 500.0,
-            "contract_date_start": "2026-01-15",
-            "structure_type_id": cls.env.ref(
-                "l10n_ve_bw_payroll.structure_type_employee_ve").id,
-            "schedule_pay": "monthly",
-            "l10n_ve_ari_percentage": 10.0,
-        })
+        cls.employee = cls.env["hr.employee"].create(
+            {
+                "name": "Trabajador de Prueba",
+                "company_id": cls.company.id,
+            }
+        )
+        # El contrato se crea EXPLÍCITAMENTE y en estado 'open': hr.employee
+        # no lo genera solo —eso era hr.version de Odoo 19— y contract_id solo
+        # se rellena desde _assign_open_contract(), que corre al crear o
+        # escribir con state='open' (hr_contract/models/hr_contract.py:342 y
+        # :306-307). Sin esto el recordset sale vacío y todo el cálculo lee 0.
+        #
+        # El diario de nómina cuelga del CONTRATO, no de la estructura:
+        # payroll_account lo define en hr.contract y hr.payslip.journal_id es
+        # un related de contract_id.journal_id
+        # (payroll_account/models/hr_contract.py:14 y hr_payslip.py:14).
+        cls.contract = cls.env["hr.contract"].create(
+            {
+                "name": "Contrato de Prueba",
+                "employee_id": cls.employee.id,
+                "company_id": cls.company.id,
+                "resource_calendar_id": cls.company.resource_calendar_id.id,
+                "struct_id": cls.struct_regular.id,
+                "journal_id": cls.payroll_journal.id,
+                "state": "open",
+                "wage": 500.0,
+                "date_start": "2026-01-15",
+                "schedule_pay": "monthly",
+                "l10n_ve_ari_percentage": 10.0,
+            }
+        )
 
-    def _make_payslip(self, struct=None, date_from="2026-07-01",
-                      date_to="2026-07-31", inputs=None, employee=None):
-        slip = self.env["hr.payslip"].create({
-            "name": "Test",
-            "employee_id": (employee or self.employee).id,
-            "company_id": self.company.id,
-            "struct_id": (struct or self.struct_regular).id,
-            "date_from": date_from,
-            "date_to": date_to,
-        })
+    def _make_payslip(
+        self,
+        struct=None,
+        date_from="2026-07-01",
+        date_to="2026-07-31",
+        inputs=None,
+        employee=None,
+    ):
+        emp = employee or self.employee
+        slip = self.env["hr.payslip"].create(
+            {
+                "name": "Test",
+                "employee_id": emp.id,
+                "company_id": self.company.id,
+                "contract_id": emp.contract_id.id,
+                "struct_id": (struct or self.struct_regular).id,
+                "date_from": date_from,
+                "date_to": date_to,
+            }
+        )
         if inputs:
-            slip.write({"input_line_ids": [
-                Command.create({
-                    "input_type_id": self.env.ref(
-                        "l10n_ve_bw_payroll.input_type_%s" % xmlid).id,
-                    "amount": amount,
-                }) for xmlid, amount in inputs.items()
-            ]})
+            # hr.payslip.input de OCA no tiene input_type_id: lleva el `code`
+            # suelto, `name` y el contrato, los tres obligatorios
+            # (payroll/models/hr_payslip_input.py).
+            rule_inputs = {
+                r.code.lower(): r for r in self.env["hr.rule.input"].search([])
+            }
+            slip.write(
+                {
+                    "input_line_ids": [
+                        Command.create(
+                            {
+                                "code": rule_inputs[xmlid].code,
+                                "name": rule_inputs[xmlid].name,
+                                "contract_id": emp.contract_id.id,
+                                "amount": amount,
+                            }
+                        )
+                        for xmlid, amount in inputs.items()
+                    ]
+                }
+            )
         slip.compute_sheet()
         return slip
 

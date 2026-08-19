@@ -16,7 +16,6 @@ from .common import PayslipVeCommon
 
 @tagged("post_install", "-at_install")
 class TestPayslipVe(PayslipVeCommon):
-
     def test_bcv_rate_and_deductions(self):
         slip = self._make_payslip()
         self.assertAlmostEqual(slip.l10n_ve_bcv_rate, 100.0, places=4)
@@ -30,7 +29,9 @@ class TestPayslipVe(PayslipVeCommon):
         # La cesta (40) NO entra en el neto
         expected_net = 500.0 - 0.24 - 0.065 - 5.625 - 50.0
         self.assertAlmostEqual(self._line(slip, "NET"), expected_net, delta=0.03)
-        self.assertAlmostEqual(slip.l10n_ve_total_ves, self._line(slip, "NET") * 100, delta=1.0)
+        self.assertAlmostEqual(
+            slip.l10n_ve_total_ves, self._line(slip, "NET") * 100, delta=1.0
+        )
 
     def test_employer_contributions(self):
         slip = self._make_payslip()
@@ -43,14 +44,20 @@ class TestPayslipVe(PayslipVeCommon):
 
     def test_cepp_floor(self):
         # Sueldo bajo: la base CEPP se eleva al IMI (240 USD desde may-2026)
-        self.version.write({"wage": 100.0, "l10n_ve_cesta_ticket": False,
-                            "l10n_ve_ari_percentage": 0.0})
+        self.contract.write(
+            {
+                "wage": 100.0,
+                "l10n_ve_cesta_ticket": False,
+                "l10n_ve_ari_percentage": 0.0,
+            }
+        )
         slip = self._make_payslip()
         self.assertAlmostEqual(self._line(slip, "VE_CEPP_PAT"), 240 * 0.09, delta=0.02)
 
     def test_non_contributor_and_no_ari(self):
-        self.version.write({"l10n_ve_ivss_contributor": False,
-                            "l10n_ve_ari_percentage": 0.0})
+        self.contract.write(
+            {"l10n_ve_ivss_contributor": False, "l10n_ve_ari_percentage": 0.0}
+        )
         slip = self._make_payslip()
         self.assertEqual(self._line(slip, "VE_IVSS_EMP"), 0.0)
         self.assertEqual(self._line(slip, "VE_RPE_EMP"), 0.0)
@@ -61,16 +68,23 @@ class TestPayslipVe(PayslipVeCommon):
         self.company.l10n_ve_inces_contributor = False
         slip = self._make_payslip()
         self.assertEqual(self._line(slip, "VE_INCES_PAT"), 0.0)
-        slip_util = self._make_payslip(struct=self.struct_util,
-                                       date_from="2026-12-01", date_to="2026-12-15")
+        slip_util = self._make_payslip(
+            struct=self.struct_util, date_from="2026-12-01", date_to="2026-12-15"
+        )
         self.assertEqual(self._line(slip_util, "VE_INCES_UTIL"), 0.0)
 
     def test_input_allowances_and_embargo(self):
         # hourly = 500/30/8 = 2.0833 · daily = 16.667
-        slip = self._make_payslip(inputs={
-            "bnoct_h": 10, "hed_h": 10, "hen_h": 10,
-            "feriado_d": 2, "comis": 100, "embargo": 25,
-        })
+        slip = self._make_payslip(
+            inputs={
+                "bnoct_h": 10,
+                "hed_h": 10,
+                "hen_h": 10,
+                "feriado_d": 2,
+                "comis": 100,
+                "embargo": 25,
+            }
+        )
         self.assertAlmostEqual(self._line(slip, "VE_BNOCT"), 6.25, delta=0.01)
         self.assertAlmostEqual(self._line(slip, "VE_HED"), 31.25, delta=0.01)
         self.assertAlmostEqual(self._line(slip, "VE_HEN"), 40.63, delta=0.01)
@@ -88,14 +102,23 @@ class TestPayslipVe(PayslipVeCommon):
         self.assertAlmostEqual(self._line(slip, "VE_CEPP_PAT"), 57.60, delta=0.02)
 
     def test_missing_bcv_rate_raises(self):
-        slip = self.env["hr.payslip"].create({
-            "name": "Sin tasa",
-            "employee_id": self.employee.id,
-            "company_id": self.company.id,
-            "struct_id": self.struct_regular.id,
-            "date_from": "2025-01-01",
-            "date_to": "2025-01-31",
-        })
+        # contract_id EXPLÍCITO: get_lines_dict() de OCA itera sobre los
+        # contratos del recibo (payroll/models/hr_payslip.py:583) y sin
+        # ninguno no evalúa una sola regla —el guard de tasa no llegaría a
+        # correr y el test pasaría en falso—. Las fechas del recibo son
+        # anteriores al contrato a propósito, y _get_employee_contracts()
+        # respeta el contract_id fijado sin filtrar por fecha (:686-691).
+        slip = self.env["hr.payslip"].create(
+            {
+                "name": "Sin tasa",
+                "employee_id": self.employee.id,
+                "company_id": self.company.id,
+                "contract_id": self.contract.id,
+                "struct_id": self.struct_regular.id,
+                "date_from": "2025-01-01",
+                "date_to": "2025-01-31",
+            }
+        )
         # payment date anterior a la primera tasa VES cargada (2026-01-01)
         slip.l10n_ve_payment_date = "2025-01-31"
         self.assertFalse(slip.l10n_ve_bcv_rate)
@@ -103,32 +126,39 @@ class TestPayslipVe(PayslipVeCommon):
             slip.compute_sheet()
 
     def test_rate_loaded_after_slip(self):
-        slip = self.env["hr.payslip"].create({
-            "name": "Tasa tardía",
-            "employee_id": self.employee.id,
-            "company_id": self.company.id,
-            "struct_id": self.struct_regular.id,
-            "date_from": "2025-06-01",
-            "date_to": "2025-06-30",
-        })
+        slip = self.env["hr.payslip"].create(
+            {
+                "name": "Tasa tardía",
+                "employee_id": self.employee.id,
+                "company_id": self.company.id,
+                "contract_id": self.contract.id,
+                "struct_id": self.struct_regular.id,
+                "date_from": "2025-06-01",
+                "date_to": "2025-06-30",
+            }
+        )
         slip.l10n_ve_payment_date = "2025-06-30"
         self.assertFalse(slip.l10n_ve_bcv_rate)
-        self.env["res.currency.rate"].create({
-            "currency_id": self.ves.id, "name": "2025-06-01",
-            "rate": 50.0, "company_id": self.company.id,
-        })
+        self.env["res.currency.rate"].create(
+            {
+                "currency_id": self.ves.id,
+                "name": "2025-06-01",
+                "rate": 50.0,
+                "company_id": self.company.id,
+            }
+        )
         slip.compute_sheet()  # _ve_rate reintenta el compute y encuentra 50
         self.assertAlmostEqual(slip.l10n_ve_bcv_rate, 50.0, places=4)
 
     def test_mondays_of_month(self):
         slip = self._make_payslip()
-        self.assertEqual(slip._ve_mondays(), 4)   # julio 2026: 6, 13, 20, 27
+        self.assertEqual(slip._ve_mondays(), 4)  # julio 2026: 6, 13, 20, 27
         slip_jun = self._make_payslip(date_from="2026-06-01", date_to="2026-06-30")
         self.assertEqual(slip_jun._ve_mondays(), 5)  # junio 2026: 1, 8, 15, 22, 29
 
     def test_quincena_halves(self):
         # Semántica Odoo 19: wage POR PERÍODO → quincenal carga 250 (= 500/mes)
-        self.version.write({"schedule_pay": "semi-monthly", "wage": 250.0})
+        self.contract.write({"schedule_pay": "semi-monthly", "wage": 250.0})
         q1 = self._make_payslip(date_from="2026-07-01", date_to="2026-07-15")
         q2 = self._make_payslip(date_from="2026-07-16", date_to="2026-07-31")
         self.assertAlmostEqual(self._line(q1, "BASIC"), 250.0, places=2)
@@ -143,8 +173,9 @@ class TestPayslipVe(PayslipVeCommon):
         self.assertAlmostEqual(total_faov, -5.625, delta=0.02)
 
     def test_utilidades_structure(self):
-        slip = self._make_payslip(struct=self.struct_util,
-                                  date_from="2026-12-01", date_to="2026-12-15")
+        slip = self._make_payslip(
+            struct=self.struct_util, date_from="2026-12-01", date_to="2026-12-15"
+        )
         # 30 días de utilidades × (500/30) = 500; INCES ½% = -2.50; ISLR 10%
         self.assertAlmostEqual(self._line(slip, "VE_UTIL"), 500.0, places=2)
         self.assertAlmostEqual(self._line(slip, "VE_INCES_UTIL"), -2.50, delta=0.01)
@@ -152,17 +183,23 @@ class TestPayslipVe(PayslipVeCommon):
         self.assertAlmostEqual(self._line(slip, "VE_CEPP_PAT"), 45.0, delta=0.02)
 
     def test_utilidades_input_days(self):
-        slip = self._make_payslip(struct=self.struct_util,
-                                  date_from="2026-12-01", date_to="2026-12-15",
-                                  inputs={"util_d": 60})
+        slip = self._make_payslip(
+            struct=self.struct_util,
+            date_from="2026-12-01",
+            date_to="2026-12-15",
+            inputs={"util_d": 60},
+        )
         self.assertAlmostEqual(self._line(slip, "VE_UTIL"), 1000.0, delta=0.03)
         self.assertAlmostEqual(self._line(slip, "VE_INCES_UTIL"), -5.0, delta=0.01)
 
     def test_vacaciones_structure(self):
         # 15 días de disfrute + 16 de bono, sobre salario normal diario 16.667
-        slip = self._make_payslip(struct=self.struct_vac,
-                                  date_from="2026-08-01", date_to="2026-08-31",
-                                  inputs={"vac_d": 15, "bvac_d": 16})
+        slip = self._make_payslip(
+            struct=self.struct_vac,
+            date_from="2026-08-01",
+            date_to="2026-08-31",
+            inputs={"vac_d": 15, "bvac_d": 16},
+        )
         self.assertAlmostEqual(self._line(slip, "VE_VAC"), 250.0, delta=0.01)
         self.assertAlmostEqual(self._line(slip, "VE_BVAC"), 266.67, delta=0.01)
         # Solo VE_VAC cotiza: FAOV = 1% × (250 × 1.125)
@@ -182,7 +219,8 @@ class TestPayslipVe(PayslipVeCommon):
         adjust = move.line_ids.filtered(lambda l: l.name == "Adjustment Entry")
         self.assertTrue(
             all(abs(l.balance) <= 0.05 for l in adjust),
-            f"Línea de ajuste excesiva: {adjust.mapped('balance')} — cuentas mal mapeadas")
+            f"Línea de ajuste excesiva: {adjust.mapped('balance')} — cuentas mal mapeadas",
+        )
 
         def side(code):
             lines = move.line_ids.filtered(lambda l: l.account_id.code == code)
@@ -206,4 +244,6 @@ class TestPayslipVe(PayslipVeCommon):
         self.assertAlmostEqual(side("210510")[1], 48.60, delta=0.02)
         self.assertAlmostEqual(
             sum(move.line_ids.mapped("debit")),
-            sum(move.line_ids.mapped("credit")), places=2)
+            sum(move.line_ids.mapped("credit")),
+            places=2,
+        )

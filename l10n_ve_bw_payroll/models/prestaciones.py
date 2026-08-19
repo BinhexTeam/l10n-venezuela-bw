@@ -2,6 +2,7 @@
 # Part of l10n_ve_bw_payroll. License LGPL-3.
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.tools import format_date
 
 # Conceptos que mueven el saldo de GARANTÍA (los intereses se llevan aparte:
 # art. 143 — se pagan al trabajador anualmente o en la liquidación).
@@ -40,6 +41,18 @@ class L10nVePrestacionesLine(models.Model):
         "l10n.ve.payroll.provision", string="Corrida de provisión",
         ondelete="set null", index=True)
     note = fields.Char(string="Nota")
+
+    @api.depends("employee_id", "concept", "date")
+    def _compute_display_name(self):
+        # Sin esto el formulario y cualquier m2o muestran
+        # "l10n.ve.prestaciones.line,18": el modelo no tiene campo `name`.
+        concepts = dict(self._fields["concept"].selection)
+        for line in self:
+            line.display_name = "%s — %s (%s)" % (
+                line.employee_id.name or "",
+                concepts.get(line.concept, ""),
+                format_date(self.env, line.date) if line.date else "",
+            )
 
     @api.model
     def _garantia_balance(self, employee, date=None):

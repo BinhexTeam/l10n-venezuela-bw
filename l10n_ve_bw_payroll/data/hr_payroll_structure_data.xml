@@ -1,39 +1,45 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8" ?>
 <!-- Copyright 2026 BWEALTHICS LLC -->
 <odoo>
+    <!-- Las cuatro estructuras venezolanas. En OCA payroll la estructura no
+         lleva `type_id` ni `country_id` (payroll/models/hr_payroll_structure.py):
+         el contrato apunta directamente a ella por `struct_id` y no hay
+         hr.payroll.structure.type intermedio, así que la agrupación
+         "nómina venezolana" es la pertenencia a este juego de estructuras.
+
+         `company_id` se deja VACÍO: el módulo VE relaja su `required` de OCA
+         (models/hr_payroll_structure.py) para que las cuatro estructuras sean
+         datos de localización compartidos por todas las compañías, igual que
+         las reglas y las categorías. La ir.rule de OCA ya admite los registros
+         sin compañía. `parent_id` cae en su default `_get_parent`, que
+         resuelve hr_payroll.structure_base: ese módulo es Enterprise y no
+         existe aquí, así que el ref devuelve False y la estructura queda sin
+         padre, que es lo correcto. -->
     <record id="structure_ve_regular" model="hr.payroll.structure">
+        <field name="company_id" eval="False" />
         <field name="name">Venezuela: Nómina Regular</field>
         <field name="code">VEREG</field>
-        <field name="country_id" ref="base.ve"/>
-        <field name="type_id" ref="l10n_ve_bw_payroll.structure_type_employee_ve"/>
-        <field name="rule_ids" eval="[]"/>
+        <field name="rule_ids" eval="[]" />
     </record>
 
     <record id="structure_ve_utilidades" model="hr.payroll.structure">
+        <field name="company_id" eval="False" />
         <field name="name">Venezuela: Utilidades</field>
         <field name="code">VEUTIL</field>
-        <field name="country_id" ref="base.ve"/>
-        <field name="type_id" ref="l10n_ve_bw_payroll.structure_type_employee_ve"/>
-        <field name="rule_ids" eval="[]"/>
+        <field name="rule_ids" eval="[]" />
     </record>
 
     <record id="structure_ve_vacaciones" model="hr.payroll.structure">
+        <field name="company_id" eval="False" />
         <field name="name">Venezuela: Vacaciones</field>
         <field name="code">VEVAC</field>
-        <field name="country_id" ref="base.ve"/>
-        <field name="type_id" ref="l10n_ve_bw_payroll.structure_type_employee_ve"/>
-        <field name="rule_ids" eval="[]"/>
+        <field name="rule_ids" eval="[]" />
     </record>
 
     <record id="structure_ve_liquidacion" model="hr.payroll.structure">
+        <field name="company_id" eval="False" />
         <field name="name">Venezuela: Liquidación</field>
         <field name="code">VELIQ</field>
-        <field name="country_id" ref="base.ve"/>
-        <field name="type_id" ref="l10n_ve_bw_payroll.structure_type_employee_ve"/>
-        <field name="rule_ids" eval="[]"/>
-    </record>
-
-    <record id="l10n_ve_bw_payroll.structure_type_employee_ve" model="hr.payroll.structure.type">
-        <field name="default_struct_id" ref="structure_ve_regular"/>
+        <field name="rule_ids" eval="[]" />
     </record>
 </odoo>

@@ -13,34 +13,45 @@ from .common import PayslipVeCommon
 
 @tagged("post_install", "-at_install")
 class TestProvisionsVe(PayslipVeCommon):
-
     def _provision(self, date_from, date_to):
-        prov = self.env["l10n.ve.payroll.provision"].create({
-            "company_id": self.company.id,
-            "date_from": date_from,
-            "date_to": date_to,
-        })
+        prov = self.env["l10n.ve.payroll.provision"].create(
+            {
+                "company_id": self.company.id,
+                "date_from": date_from,
+                "date_to": date_to,
+            }
+        )
         prov.action_compute()
         return prov
 
     def _emp_lines(self, prov, concept, employee=None):
         return prov.line_ids.filtered(
             lambda l: l.concept == concept
-            and l.employee_id == (employee or self.employee))
+            and l.employee_id == (employee or self.employee)
+        )
 
     def test_provision_month_with_quarter(self):
         # Julio 2026 contiene el aniversario trimestral 2026-07-15 (6 meses)
         prov = self._provision("2026-07-01", "2026-07-31")
         self.assertAlmostEqual(
-            sum(self._emp_lines(prov, "utilidades").mapped("amount")), 41.67, delta=0.01)
+            sum(self._emp_lines(prov, "utilidades").mapped("amount")), 41.67, delta=0.01
+        )
         self.assertAlmostEqual(
-            sum(self._emp_lines(prov, "vacaciones").mapped("amount")), 20.83, delta=0.01)
+            sum(self._emp_lines(prov, "vacaciones").mapped("amount")), 20.83, delta=0.01
+        )
         self.assertAlmostEqual(
-            sum(self._emp_lines(prov, "bono_vacacional").mapped("amount")), 20.83, delta=0.01)
+            sum(self._emp_lines(prov, "bono_vacacional").mapped("amount")),
+            20.83,
+            delta=0.01,
+        )
         self.assertAlmostEqual(
-            sum(self._emp_lines(prov, "prestaciones").mapped("amount")), 281.25, delta=0.01)
-        self.assertFalse(self._emp_lines(prov, "intereses"),
-                         "Sin saldo previo no hay intereses")
+            sum(self._emp_lines(prov, "prestaciones").mapped("amount")),
+            281.25,
+            delta=0.01,
+        )
+        self.assertFalse(
+            self._emp_lines(prov, "intereses"), "Sin saldo previo no hay intereses"
+        )
 
         prov.action_post()
         self.assertEqual(prov.state, "posted")
@@ -48,17 +59,26 @@ class TestProvisionsVe(PayslipVeCommon):
         self.assertEqual(prov.move_id.state, "draft")
         self.assertAlmostEqual(
             sum(prov.move_id.line_ids.mapped("debit")),
-            sum(prov.move_id.line_ids.mapped("credit")), places=2)
+            sum(prov.move_id.line_ids.mapped("credit")),
+            places=2,
+        )
         # Débito de gasto de prestaciones y crédito de la provisión
-        deb_prest = sum(prov.move_id.line_ids.filtered(
-            lambda l: l.account_id.code == "610401").mapped("debit"))
-        cred_prest = sum(prov.move_id.line_ids.filtered(
-            lambda l: l.account_id.code == "220101").mapped("credit"))
+        deb_prest = sum(
+            prov.move_id.line_ids.filtered(
+                lambda l: l.account_id.code == "610401"
+            ).mapped("debit")
+        )
+        cred_prest = sum(
+            prov.move_id.line_ids.filtered(
+                lambda l: l.account_id.code == "220101"
+            ).mapped("credit")
+        )
         self.assertAlmostEqual(deb_prest, 281.25, delta=0.01)
         self.assertAlmostEqual(cred_prest, 281.25, delta=0.01)
         # El libro de garantía recibió el abono trimestral
         ledger = self.env["l10n.ve.prestaciones.line"].search(
-            [("provision_id", "=", prov.id)])
+            [("provision_id", "=", prov.id)]
+        )
         garantia = ledger.filtered(lambda l: l.concept == "garantia")
         self.assertEqual(len(garantia), 1)
         self.assertAlmostEqual(garantia.amount, 281.25, delta=0.01)
@@ -71,10 +91,14 @@ class TestProvisionsVe(PayslipVeCommon):
         self.assertEqual(len(prov.line_ids), 3)  # solo alícuotas mensuales
 
     def test_provision_interest_and_fideicomiso(self):
-        self.env["l10n.ve.prestaciones.line"].create({
-            "employee_id": self.employee.id, "date": "2026-05-31",
-            "concept": "garantia", "amount": 1000.0,
-        })
+        self.env["l10n.ve.prestaciones.line"].create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-05-31",
+                "concept": "garantia",
+                "amount": 1000.0,
+            }
+        )
         prov = self._provision("2026-06-01", "2026-06-30")
         interes = self._emp_lines(prov, "intereses")
         # 1000 × 47,56% anual / 12
@@ -85,14 +109,25 @@ class TestProvisionsVe(PayslipVeCommon):
         self.assertFalse(self._emp_lines(prov, "intereses"))
 
     def test_additional_days_second_year(self):
-        emp2 = self.env["hr.employee"].create({
-            "name": "Antiguo", "company_id": self.company.id})
-        emp2.version_id.write({
-            "wage": 500.0, "contract_date_start": "2024-03-10",
-            "structure_type_id": self.env.ref(
-                "l10n_ve_bw_payroll.structure_type_employee_ve").id,
-            "schedule_pay": "monthly",
-        })
+        emp2 = self.env["hr.employee"].create(
+            {"name": "Antiguo", "company_id": self.company.id}
+        )
+        # Contrato explícito y en 'open': sin él employee.contract_id queda
+        # vacío y el empleado no entra en la provisión (ver tests/common.py).
+        self.env["hr.contract"].create(
+            {
+                "name": "Contrato Antiguo",
+                "employee_id": emp2.id,
+                "company_id": self.company.id,
+                "resource_calendar_id": self.company.resource_calendar_id.id,
+                "struct_id": self.struct_regular.id,
+                "journal_id": self.payroll_journal.id,
+                "state": "open",
+                "wage": 500.0,
+                "date_start": "2024-03-10",
+                "schedule_pay": "monthly",
+            }
+        )
         prov = self._provision("2026-03-01", "2026-03-31")
         # 2° aniversario (2026-03-10): bono vac. del año EN CURSO = 17 d
         # (15 + 2, art. 192) → integral diario
@@ -105,39 +140,61 @@ class TestProvisionsVe(PayslipVeCommon):
 
     def test_period_constraints(self):
         from odoo.exceptions import ValidationError as VE
+
         # Período que no es mes calendario exacto
         with self.assertRaises(VE):
-            self.env["l10n.ve.payroll.provision"].create({
-                "company_id": self.company.id,
-                "date_from": "2026-07-01", "date_to": "2026-08-31",
-            })
+            self.env["l10n.ve.payroll.provision"].create(
+                {
+                    "company_id": self.company.id,
+                    "date_from": "2026-07-01",
+                    "date_to": "2026-08-31",
+                }
+            )
         # Solape del mismo mes
         self._provision("2026-07-01", "2026-07-31")
         with self.assertRaises(VE):
-            self.env["l10n.ve.payroll.provision"].create({
-                "company_id": self.company.id,
-                "date_from": "2026-07-01", "date_to": "2026-07-31",
-            })
+            self.env["l10n.ve.payroll.provision"].create(
+                {
+                    "company_id": self.company.id,
+                    "date_from": "2026-07-01",
+                    "date_to": "2026-07-31",
+                }
+            )
 
     def test_anticipo_cap(self):
         Ledger = self.env["l10n.ve.prestaciones.line"]
-        Ledger.create({
-            "employee_id": self.employee.id, "date": "2026-06-30",
-            "concept": "garantia", "amount": 1000.0,
-        })
+        Ledger.create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-06-30",
+                "concept": "garantia",
+                "amount": 1000.0,
+            }
+        )
         with self.assertRaises(ValidationError):
-            Ledger.create({
-                "employee_id": self.employee.id, "date": "2026-07-01",
-                "concept": "anticipo", "amount": -800.0,
-            })
-        Ledger.create({
-            "employee_id": self.employee.id, "date": "2026-07-01",
-            "concept": "anticipo", "amount": -700.0,
-        })
-        self.assertAlmostEqual(
-            Ledger._garantia_balance(self.employee), 300.0, places=2)
+            Ledger.create(
+                {
+                    "employee_id": self.employee.id,
+                    "date": "2026-07-01",
+                    "concept": "anticipo",
+                    "amount": -800.0,
+                }
+            )
+        Ledger.create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-07-01",
+                "concept": "anticipo",
+                "amount": -700.0,
+            }
+        )
+        self.assertAlmostEqual(Ledger._garantia_balance(self.employee), 300.0, places=2)
         with self.assertRaises(ValidationError):
-            Ledger.create({
-                "employee_id": self.employee.id, "date": "2026-07-02",
-                "concept": "anticipo", "amount": -300.0,
-            })
+            Ledger.create(
+                {
+                    "employee_id": self.employee.id,
+                    "date": "2026-07-02",
+                    "concept": "anticipo",
+                    "amount": -300.0,
+                }
+            )

@@ -17,23 +17,28 @@ from .common import PayslipVeCommon
 
 @tagged("post_install", "-at_install")
 class TestLiquidacionVe(PayslipVeCommon):
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.Ledger = cls.env["l10n.ve.prestaciones.line"]
 
     def _wizard(self, end_date="2026-09-30"):
-        return self.env["l10n.ve.liquidacion.wizard"].create({
-            "employee_id": self.employee.id,
-            "end_date": end_date,
-        })
+        return self.env["l10n.ve.liquidacion.wizard"].create(
+            {
+                "employee_id": self.employee.id,
+                "end_date": end_date,
+            }
+        )
 
     def test_wizard_amounts(self):
-        self.Ledger.create({
-            "employee_id": self.employee.id, "date": "2026-07-31",
-            "concept": "garantia", "amount": 100.0,
-        })
+        self.Ledger.create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-07-31",
+                "concept": "garantia",
+                "amount": 100.0,
+            }
+        )
         wiz = self._wizard()
         self.assertAlmostEqual(wiz.garantia, 100.0, delta=0.01)
         self.assertAlmostEqual(wiz.intereses, 0.0, places=2)
@@ -47,10 +52,14 @@ class TestLiquidacionVe(PayslipVeCommon):
 
     def test_wizard_garantia_wins(self):
         # Garantía + trimestre en curso > retroactivo → sin diferencia
-        self.Ledger.create({
-            "employee_id": self.employee.id, "date": "2026-07-31",
-            "concept": "garantia", "amount": 600.0,
-        })
+        self.Ledger.create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-07-31",
+                "concept": "garantia",
+                "amount": 600.0,
+            }
+        )
         wiz = self._wizard()
         self.assertAlmostEqual(wiz.prest_trim, 281.25, delta=0.01)
         self.assertAlmostEqual(wiz.prest_extra, 0.0, places=2)
@@ -67,21 +76,31 @@ class TestLiquidacionVe(PayslipVeCommon):
         self.assertAlmostEqual(wiz.vac_frac, 125.0, delta=0.01)
 
     def test_payslip_ledger_close_and_accounting(self):
-        self.Ledger.create({
-            "employee_id": self.employee.id, "date": "2026-07-31",
-            "concept": "garantia", "amount": 281.25,
-        })
-        self.Ledger.create({
-            "employee_id": self.employee.id, "date": "2026-07-31",
-            "concept": "intereses", "amount": 39.63,
-        })
+        self.Ledger.create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-07-31",
+                "concept": "garantia",
+                "amount": 281.25,
+            }
+        )
+        self.Ledger.create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-07-31",
+                "concept": "intereses",
+                "amount": 39.63,
+            }
+        )
         wiz = self._wizard()
         self.assertAlmostEqual(wiz.intereses, 39.63, delta=0.01)
         action = wiz.action_create_payslip()
         slip = self.env["hr.payslip"].browse(action["res_id"])
         self.assertEqual(slip.struct_id.code, "VELIQ")
         self.assertAlmostEqual(self._line(slip, "VE_LIQ_PREST_GAR"), 281.25, delta=0.01)
-        self.assertAlmostEqual(self._line(slip, "VE_LIQ_PREST_TRIM"), 281.25, delta=0.01)
+        self.assertAlmostEqual(
+            self._line(slip, "VE_LIQ_PREST_TRIM"), 281.25, delta=0.01
+        )
         # 562,50 de retroactivo quedan cubiertos por garantía + trimestre
         self.assertEqual(self._line(slip, "VE_LIQ_PREST_EXTRA"), 0.0)
         self.assertAlmostEqual(self._line(slip, "VE_LIQ_INT"), 39.63, delta=0.01)
@@ -91,15 +110,16 @@ class TestLiquidacionVe(PayslipVeCommon):
         self.assertAlmostEqual(self._line(slip, "VE_LIQ_INCES_UTIL"), -1.67, delta=0.01)
         self.assertAlmostEqual(self._line(slip, "VE_ISLR"), -66.67, delta=0.01)
         self.assertAlmostEqual(self._line(slip, "VE_CEPP_PAT"), 60.0, delta=0.02)
-        expected_net = (281.25 + 281.25 + 39.63 + 166.67 + 166.67 + 333.33
-                        - 1.67 - 66.67)
+        expected_net = 281.25 + 281.25 + 39.63 + 166.67 + 166.67 + 333.33 - 1.67 - 66.67
         self.assertAlmostEqual(self._line(slip, "NET"), expected_net, delta=0.05)
         # Libro cerrado (garantía E intereses) y contrato terminado
         self.assertAlmostEqual(
-            self.Ledger._garantia_balance(self.employee), 0.0, places=2)
+            self.Ledger._garantia_balance(self.employee), 0.0, places=2
+        )
         self.assertAlmostEqual(
-            self.Ledger._intereses_balance(self.employee), 0.0, places=2)
-        self.assertEqual(str(self.version.contract_date_end), "2026-09-30")
+            self.Ledger._intereses_balance(self.employee), 0.0, places=2
+        )
+        self.assertEqual(str(self.contract.date_end), "2026-09-30")
 
         slip.action_payslip_done()
         move = slip.move_id
@@ -109,23 +129,27 @@ class TestLiquidacionVe(PayslipVeCommon):
             lines = move.line_ids.filtered(lambda l: l.account_id.code == code)
             return sum(lines.mapped("debit")), sum(lines.mapped("credit"))
 
-        self.assertAlmostEqual(side("220101")[0], 281.25, delta=0.01)   # garantía
-        self.assertAlmostEqual(side("610401")[0], 281.25, delta=0.01)   # trimestre
-        self.assertAlmostEqual(side("220102")[0], 39.63, delta=0.01)    # intereses
-        self.assertAlmostEqual(side("210601")[0], 333.33, delta=0.01)   # util frac
+        self.assertAlmostEqual(side("220101")[0], 281.25, delta=0.01)  # garantía
+        self.assertAlmostEqual(side("610401")[0], 281.25, delta=0.01)  # trimestre
+        self.assertAlmostEqual(side("220102")[0], 39.63, delta=0.01)  # intereses
+        self.assertAlmostEqual(side("210601")[0], 333.33, delta=0.01)  # util frac
         self.assertAlmostEqual(side("210602")[0], 166.67, delta=0.01)
         self.assertAlmostEqual(side("210603")[0], 166.67, delta=0.01)
-        self.assertAlmostEqual(side("610305")[0], 60.0, delta=0.02)     # CEPP
+        self.assertAlmostEqual(side("610305")[0], 60.0, delta=0.02)  # CEPP
         self.assertAlmostEqual(side("210510")[1], 60.0, delta=0.02)
         self.assertAlmostEqual(side("210508")[1], self._line(slip, "NET"), delta=0.02)
         adjust = move.line_ids.filtered(lambda l: l.name == "Adjustment Entry")
         self.assertTrue(all(abs(l.balance) <= 0.05 for l in adjust))
 
     def test_double_run_guard(self):
-        self.Ledger.create({
-            "employee_id": self.employee.id, "date": "2026-07-31",
-            "concept": "garantia", "amount": 281.25,
-        })
+        self.Ledger.create(
+            {
+                "employee_id": self.employee.id,
+                "date": "2026-07-31",
+                "concept": "garantia",
+                "amount": 281.25,
+            }
+        )
         self._wizard().action_create_payslip()
         with self.assertRaises(UserError):
             self._wizard().action_create_payslip()
