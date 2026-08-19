@@ -1,4 +1,4 @@
-# Manual de la localización venezolana `l10n_ve_bw` (Odoo 19)
+# Manual de la localización venezolana `l10n_ve_bw` (Odoo 18.0 Community)
 
 Este manual describe qué hace cada módulo, qué hay que configurar antes de
 operar y cuál es la rutina mensual. El detalle normativo que justifica cada
@@ -19,7 +19,7 @@ l10n_ve_bw_chart            ← primero siempre (plan de cuentas + SPE)
 ├── l10n_ve_bw_wh_iva
 ├── l10n_ve_bw_wh_islr
 ├── l10n_ve_bw_municipal
-├── l10n_ve_bw_payroll          (requiere Enterprise: hr_payroll_account)
+├── l10n_ve_bw_payroll          (requiere OCA/payroll: payroll_account)
 └── l10n_ve_bw_fiscal_books
     ├── l10n_ve_bw_invoice_format
     │   └── l10n_ve_bw_einvoice
@@ -33,7 +33,7 @@ Instalar `l10n_ve_bw_compliance` arrastra la suite fiscal completa y, además,
 audita nada: es el paso que más se olvida, por eso vive en el hook y no en la
 documentación.
 
-Requisitos: Python `xlsxwriter`; y `OCA/server-tools` rama 19.0 en el
+Requisitos: Python `xlsxwriter`; y `OCA/server-tools` rama 18.0 en el
 `addons_path` si se instala el paraguas.
 
 ---
@@ -171,7 +171,7 @@ Notas:
 
 ---
 
-## 5. Nómina (requiere Enterprise)
+## 5. Nómina (requiere OCA/payroll)
 
 - Estructuras: **Nómina Regular** y **Utilidades**.
 - Deducciones del trabajador: IVSS 4 % (tope 5 SM, lunes del período), RPE 0,5 %
@@ -186,6 +186,29 @@ Notas:
 - **Ninguna tasa está en el código**: todas viven como `hr.rule.parameter`
   versionados por fecha. Cuando cambia el salario mínimo o una alícuota, se
   agrega una versión nueva del parámetro; no se toca Python ni se hace deploy.
+
+### Pasivos laborales y declaraciones — menú *Nómina > Venezuela*
+
+- **Provisiones LOTTT**: una corrida por mes calendario exacto (no admite
+  solapes por compañía). *Calcular* devenga utilidades 2,5 d, vacaciones 1,25 d
+  y bono vacacional 1,25 d sobre el salario normal diario, la garantía de 15 d
+  en cada aniversario trimestral y los 2 d/año adicionales desde el 2° año
+  sobre el integral, más los intereses del art. 143 sobre el saldo al inicio
+  del mes. *Contabilizar* crea el asiento en borrador (610403/210601,
+  610404/210602, 610405/210603, 610401/220101, 610402/220102) con el **diario
+  de nómina de la compañía** y alimenta el libro de garantía.
+- **Prestaciones Sociales (art. 142-143)**: el libro de garantía por trabajador.
+  Los anticipos se cargan en negativo y el sistema rechaza los que superen el
+  **75 % del saldo** (art. 144). Desde la ficha del trabajador, *Imprimir >
+  Estado de Cuenta de Prestaciones* saca el estado con saldo de garantía e
+  intereses acumulados.
+- **AR-C**: *Imprimir AR-C* pide ejercicio fiscal (por defecto, el año
+  anterior) y trabajadores —vacío = todos los que tuvieron recibos pagados en
+  el ejercicio—. Sale el comprobante anual del Decreto 1.808 art. 24 con las
+  remuneraciones y el ISLR retenido mes a mes, en Bs a la tasa BCV de la fecha
+  de pago de cada recibo y en la moneda de la compañía.
+- **Liquidación** y **Declaraciones** (TXT/XML de los entes) cuelgan del mismo
+  menú.
 
 ---
 
