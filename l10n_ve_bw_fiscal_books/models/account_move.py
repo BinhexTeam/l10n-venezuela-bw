@@ -17,7 +17,17 @@ class AccountMove(models.Model):
         tracking=True,
         index="btree_not_null",
         help="Número de control fiscal del documento (PA SNAT/2011/00071). "
-             "Se refleja en los Libros de Compras y Ventas.",
+        "Se refleja en los Libros de Compras y Ventas.",
+    )
+    l10n_ve_paper_number = fields.Char(
+        string="Nº de factura preimpreso",
+        copy=False,
+        index="btree_not_null",
+        help="Nº de FACTURA del formato preimpreso del talonario autorizado "
+        "(PA 0071 art. 11). A diferencia del Nº de control, solo lo "
+        "llevan las facturas transcritas de un talonario: en formas "
+        "libres el Nº de factura lo asigna la secuencia del diario. El "
+        "Libro de Ventas lo usa como Nº de documento.",
     )
     l10n_ve_emission_channel = fields.Selection(
         related="journal_id.l10n_ve_emission_channel",
@@ -43,7 +53,8 @@ class AccountMove(models.Model):
         # fiscal y el del conector de imprenta digital pasan con el contexto
         # l10n_ve_control_writeback: son el origen legítimo del número.
         if "l10n_ve_control_number" in vals and not self.env.context.get(
-                "l10n_ve_control_writeback"):
+            "l10n_ve_control_writeback"
+        ):
             for move in self:
                 move._l10n_ve_check_control_editable()
         return super().write(vals)
@@ -59,18 +70,27 @@ class AccountMove(models.Model):
         self.ensure_one()
         channel = self.journal_id.l10n_ve_emission_channel
         if channel in ASSIGNED_CHANNELS:
-            origin = (_("la máquina fiscal") if channel == "mf"
-                      else _("la imprenta digital autorizada"))
-            raise UserError(_(
-                "El Nº de control de %(doc)s lo asigna %(origin)s: no puede "
-                "escribirse a mano. Si el documento está errado, corríjalo "
-                "mediante Nota de Crédito o Débito.",
-                doc=self.display_name, origin=origin,
-            ))
+            origin = (
+                _("la máquina fiscal")
+                if channel == "mf"
+                else _("la imprenta digital autorizada")
+            )
+            raise UserError(
+                _(
+                    "El Nº de control de %(doc)s lo asigna %(origin)s: no puede "
+                    "escribirse a mano. Si el documento está errado, corríjalo "
+                    "mediante Nota de Crédito o Débito.",
+                    doc=self.display_name,
+                    origin=origin,
+                )
+            )
         if channel == "libre" and self.l10n_ve_control_number:
-            raise UserError(_(
-                "El Nº de control de %(doc)s ya está asignado (%(num)s). En "
-                "forma libre se transcribe una sola vez del talonario "
-                "autorizado; corríjalo mediante Nota de Crédito o Débito.",
-                doc=self.display_name, num=self.l10n_ve_control_number,
-            ))
+            raise UserError(
+                _(
+                    "El Nº de control de %(doc)s ya está asignado (%(num)s). En "
+                    "forma libre se transcribe una sola vez del talonario "
+                    "autorizado; corríjalo mediante Nota de Crédito o Débito.",
+                    doc=self.display_name,
+                    num=self.l10n_ve_control_number,
+                )
+            )
