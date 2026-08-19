@@ -23,7 +23,7 @@ class L10nVeIvaWhVoucher(models.Model):
         readonly=True,
         index=True,
         help="Numeración consecutiva de 14 caracteres: AAAAMM + secuencial "
-             "de 8 dígitos (art. 16, PA SNAT/2025/000054).",
+        "de 8 dígitos (art. 16, PA SNAT/2025/000054).",
     )
     date = fields.Date(
         string="Fecha de Emisión",
@@ -77,16 +77,20 @@ class L10nVeIvaWhVoucher(models.Model):
     @api.depends("date")
     def _compute_fiscal_period(self):
         for voucher in self:
-            voucher.fiscal_period = voucher.date and voucher.date.strftime("%Y%m") or False
+            voucher.fiscal_period = (
+                voucher.date and voucher.date.strftime("%Y%m") or False
+            )
 
     @api.constrains("number")
     def _check_number(self):
         for voucher in self:
             if voucher.number and not VOUCHER_NUMBER_RE.match(voucher.number):
-                raise ValidationError(_(
-                    "El número de comprobante de retención debe tener 14 dígitos: "
-                    "AAAAMM + secuencial de 8 dígitos (ej. 20260700000001)."
-                ))
+                raise ValidationError(
+                    _(
+                        "El número de comprobante de retención debe tener 14 dígitos: "
+                        "AAAAMM + secuencial de 8 dígitos (ej. 20260700000001)."
+                    )
+                )
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -94,10 +98,12 @@ class L10nVeIvaWhVoucher(models.Model):
             if not vals.get("number"):
                 company = (
                     self.env["res.company"].browse(vals["company_id"])
-                    if vals.get("company_id") else self.env.company
+                    if vals.get("company_id")
+                    else self.env.company
                 )
                 vals["number"] = self._l10n_ve_next_voucher_number(
-                    vals.get("date"), company=company,
+                    vals.get("date"),
+                    company=company,
                 )
         return super().create(vals_list)
 
@@ -114,53 +120,74 @@ class L10nVeIvaWhVoucher(models.Model):
         company = company or self.env.company
         seq_date = fields.Date.to_date(seq_date) or fields.Date.context_today(self)
         Sequence = self.env["ir.sequence"].sudo()
-        sequence = Sequence.search([
-            ("code", "=", "l10n.ve.iva.wh.voucher"),
-            ("company_id", "=", company.id),
-        ], limit=1)
+        sequence = Sequence.search(
+            [
+                ("code", "=", "l10n.ve.iva.wh.voucher"),
+                ("company_id", "=", company.id),
+            ],
+            limit=1,
+        )
         if not sequence:
-            sequence = Sequence.create({
-                "name": _("Comprobante de Retención de IVA (%s)", company.name),
-                "code": "l10n.ve.iva.wh.voucher",
-                "prefix": "%(year)s%(month)s",
-                "padding": 8,
-                "implementation": "no_gap",
-                "use_date_range": True,
-                "company_id": company.id,
-            })
+            sequence = Sequence.create(
+                {
+                    "name": _("Comprobante de Retención de IVA (%s)", company.name),
+                    "code": "l10n.ve.iva.wh.voucher",
+                    "prefix": "%(year)s%(month)s",
+                    "padding": 8,
+                    "implementation": "no_gap",
+                    "use_date_range": True,
+                    "company_id": company.id,
+                }
+            )
         elif not sequence.use_date_range:
             sequence.use_date_range = True
         # Rango mensual explícito: sin él, ir.sequence crea rangos anuales y
         # el secuencial no reiniciaría cada mes.
         DateRange = self.env["ir.sequence.date_range"].sudo()
-        if not DateRange.search_count([
-            ("sequence_id", "=", sequence.id),
-            ("date_from", "<=", seq_date),
-            ("date_to", ">=", seq_date),
-        ]):
-            DateRange.create({
-                "sequence_id": sequence.id,
-                "date_from": seq_date.replace(day=1),
-                "date_to": seq_date.replace(
-                    day=calendar.monthrange(seq_date.year, seq_date.month)[1],
-                ),
-            })
-        number = sequence.next_by_id(sequence_date=seq_date)
+        if not DateRange.search_count(
+            [
+                ("sequence_id", "=", sequence.id),
+                ("date_from", "<=", seq_date),
+                ("date_to", ">=", seq_date),
+            ]
+        ):
+            DateRange.create(
+                {
+                    "sequence_id": sequence.id,
+                    "date_from": seq_date.replace(day=1),
+                    "date_to": seq_date.replace(
+                        day=calendar.monthrange(seq_date.year, seq_date.month)[1],
+                    ),
+                }
+            )
+        # ir_sequence_date en el CONTEXTO, no solo el argumento: en Odoo 18
+        # next_by_id(sequence_date=…) elige el rango mensual pero el prefijo
+        # %(year)s%(month)s se interpola desde el contexto
+        # (base/models/ir_sequence.py:209-210), que sin esto cae en la fecha de
+        # HOY. El comprobante AAAAMM+8 lleva el período de la retención
+        # (art. 16, PA SNAT/2025/000054), no el del día de emisión.
+        number = sequence.with_context(ir_sequence_date=seq_date).next_by_id(
+            sequence_date=seq_date
+        )
         if not number:
-            raise UserError(_(
-                "No se pudo generar el correlativo de comprobantes de retención "
-                "de IVA (código l10n.ve.iva.wh.voucher) para la compañía %s.",
-                company.display_name,
-            ))
+            raise UserError(
+                _(
+                    "No se pudo generar el correlativo de comprobantes de retención "
+                    "de IVA (código l10n.ve.iva.wh.voucher) para la compañía %s.",
+                    company.display_name,
+                )
+            )
         return number
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_posted(self):
         if any(voucher.state == "posted" for voucher in self):
-            raise UserError(_(
-                "No se puede eliminar un comprobante de retención emitido: "
-                "anúlelo primero (el correlativo fiscal debe conservarse)."
-            ))
+            raise UserError(
+                _(
+                    "No se puede eliminar un comprobante de retención emitido: "
+                    "anúlelo primero (el correlativo fiscal debe conservarse)."
+                )
+            )
 
     def action_post(self):
         self.write({"state": "posted"})
@@ -182,14 +209,21 @@ class L10nVeIvaWhVoucher(models.Model):
 
     @api.model
     def _l10n_ve_get_ves_currency(self):
-        ves = self.env["res.currency"].with_context(active_test=False).search(
-            [("name", "=", "VES")], limit=1,
+        ves = (
+            self.env["res.currency"]
+            .with_context(active_test=False)
+            .search(
+                [("name", "=", "VES")],
+                limit=1,
+            )
         )
         if not ves:
-            raise UserError(_(
-                "No existe la moneda VES (Bolívar) en la base de datos; "
-                "es necesaria para expresar los montos en bolívares."
-            ))
+            raise UserError(
+                _(
+                    "No existe la moneda VES (Bolívar) en la base de datos; "
+                    "es necesaria para expresar los montos en bolívares."
+                )
+            )
         return ves
 
     @api.model
@@ -212,7 +246,9 @@ class L10nVeIvaWhVoucher(models.Model):
         """
         buckets = {}
         exempt = 0.0
-        for line in move.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
+        for line in move.invoice_line_ids.filtered(
+            lambda l: l.display_type == "product"
+        ):
             amount = abs(line.balance)
             leaf_taxes = line.tax_ids
             group_taxes = leaf_taxes.filtered(lambda t: t.amount_type == "group")
@@ -281,7 +317,8 @@ class L10nVeIvaWhVoucher(models.Model):
             sign = -1.0 if move.move_type in ("in_refund", "out_refund") else 1.0
             control_number = (
                 move.l10n_ve_control_number
-                if "l10n_ve_control_number" in move._fields else False
+                if "l10n_ve_control_number" in move._fields
+                else False
             )
             common = {
                 "move": move,
@@ -292,22 +329,22 @@ class L10nVeIvaWhVoucher(models.Model):
                 # documento afectado por la NC se declara por su ref (número
                 # de factura del proveedor), no por el nombre interno de Odoo.
                 "affected": (
-                    move.reversed_entry_id.ref
-                    or move.reversed_entry_id.name
-                    or ""
+                    move.reversed_entry_id.ref or move.reversed_entry_id.name or ""
                 ),
                 "date": move.invoice_date or move.date,
                 "total": sign * abs(move.amount_total_signed),
             }
             if not buckets:
-                lines.append({
-                    **common,
-                    "base": 0.0,
-                    "exempt": sign * exempt,
-                    "tax": 0.0,
-                    "rate": 0.0,
-                    "withheld": 0.0,
-                })
+                lines.append(
+                    {
+                        **common,
+                        "base": 0.0,
+                        "exempt": sign * exempt,
+                        "tax": 0.0,
+                        "rate": 0.0,
+                        "withheld": 0.0,
+                    }
+                )
                 continue
             sorted_rates = sorted(buckets)
             remaining = move_withheld
@@ -320,12 +357,14 @@ class L10nVeIvaWhVoucher(models.Model):
                         move_withheld * (bucket["tax"] / move_tax) if move_tax else 0.0
                     )
                     remaining -= withheld
-                lines.append({
-                    **common,
-                    "base": sign * bucket["base"],
-                    "exempt": sign * exempt if index == 0 else 0.0,
-                    "tax": sign * bucket["tax"],
-                    "rate": rate,
-                    "withheld": withheld,
-                })
+                lines.append(
+                    {
+                        **common,
+                        "base": sign * bucket["base"],
+                        "exempt": sign * exempt if index == 0 else 0.0,
+                        "tax": sign * bucket["tax"],
+                        "rate": rate,
+                        "withheld": withheld,
+                    }
+                )
         return lines

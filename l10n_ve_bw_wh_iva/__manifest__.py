@@ -3,7 +3,7 @@
 {
     "name": "Venezuela — Retenciones de IVA",
     "summary": "Retención de IVA venezolana en ambas direcciones: "
-               "sujeto retenido y agente de retención (PA SNAT/2025/000054)",
+    "sujeto retenido y agente de retención (PA SNAT/2025/000054)",
     "description": """
 Retenciones de IVA para Venezuela (Providencia Administrativa SNAT/2025/000054)
 ===============================================================================
@@ -16,7 +16,7 @@ Retenciones de IVA para Venezuela (Providencia Administrativa SNAT/2025/000054)
   numeración AAAAMM + 8 dígitos (art. 16), reporte PDF y exportación del
   archivo TXT de la Forma 99035 (16 columnas, delimitado por tabulaciones).
 """,
-    "version": "19.0.1.1.0",
+    "version": "18.0.1.1.0",
     "category": "Accounting/Localizations",
     "license": "LGPL-3",
     "author": "BWEALTHICS LLC",
